@@ -1,0 +1,183 @@
+// Reconnaissance vocale en français, entièrement sur le téléphone (sherpa-onnx + modèle Kroko).
+// Reçoit : charger{prenoms}, debut{id}, son{id, echantillons, frequence}, fin{id}.
+// Envoie : progression{part}, pret, texte{id, texte}, termine{id, texte, cause}, panne{message}.
+/* global importScripts, createOnlineRecognizer */
+
+const CACHE = 'moteur-vocal-v1'; // à changer si un des fichiers ci-dessous change
+const FICHIERS = { // tailles en octets, pour la progression
+  'encoder.onnx': 70092800, 'sherpa-onnx-wasm-main-asr.wasm': 12000000, 'decoder.onnx': 620000,
+  'joiner.onnx': 340000, 'tokens.txt': 5400,
+};
+const SILENCE_FIN = 1.4; // secondes de silence après la phrase
+const RIEN_ENTENDU = 7; // secondes sans aucune parole
+const DUREE_MAX = 25;
+
+let reconnaisseur = null;
+let ecoute = null; // { id, flux, texte }
+const journal = []; // derniers messages du moteur, joints à une panne
+const attente = []; // messages reçus avant la fin du chargement : aucune parole n'est perdue
+
+async function lire(nom, avancer) {
+  const url = new URL(nom, self.location.href).href;
+  let cache = null;
+  try { cache = await caches.open(CACHE); } catch { /* navigation privée */ }
+  const garde = await cache?.match(url);
+  if (garde) {
+    const octets = new Uint8Array(await garde.arrayBuffer());
+    avancer(octets.length);
+    return octets;
+  }
+  const reponse = await fetch(url);
+  if (!reponse.ok) throw new Error(`Téléchargement impossible (${nom}, ${reponse.status})`);
+  const morceaux = [];
+  let total = 0;
+  const lecteur = reponse.body.getReader();
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    morceaux.push(value);
+    total += value.length;
+    avancer(value.length);
+  }
+  const octets = new Uint8Array(total);
+  let position = 0;
+  for (const m of morceaux) { octets.set(m, position); position += m.length; }
+  try { await cache?.put(url, new Response(octets, { headers: { 'Content-Type': 'application/octet-stream' } })); } catch { /* plus de place */ }
+  return octets;
+}
+
+// Le moteur compilé pour le web ne sait pas découper les prénoms à favoriser (il lui faudrait des
+// fils d'exécution). On fait donc la découpe ici : chaque morceau de mot du modèle est représenté
+// par un caractère unique, et le texte obtenu est retraduit à la sortie.
+const BASE = 0x4e00;
+let morceaux = []; // numéro -> morceau de mot, « ▁ » marque un début de mot
+
+const enCodes = (numeros) => String.fromCodePoint(...numeros.map((n) => BASE + n));
+const enClair = (codes) => Array.from(codes, (c) => morceaux[c.codePointAt(0) - BASE] ?? '')
+  .join('').replace(/▁/g, ' ').trim();
+
+function preparerMorceaux(octets) {
+  const table = [];
+  for (const ligne of new TextDecoder().decode(octets).split('\n')) {
+    const coupe = ligne.lastIndexOf(' ');
+    if (coupe > 0) morceaux[Number(ligne.slice(coupe + 1))] = ligne.slice(0, coupe);
+  }
+  morceaux.forEach((m, n) => table.push(`${m.startsWith('<') ? m : enCodes([n])} ${n}`));
+  return new TextEncoder().encode(`${table.join('\n')}\n`);
+}
+
+/** Découpe la plus probable d'un prénom : les morceaux fréquents ont les plus petits numéros. */
+function decouper(prenom) {
+  const texte = `▁${prenom}`;
+  const numeros = new Map(morceaux.map((m, n) => [m, n]));
+  const meilleur = Array(texte.length + 1).fill(null);
+  meilleur[0] = { cout: 0, suite: [] };
+  for (let i = 0; i < texte.length; i++) {
+    if (!meilleur[i]) continue;
+    for (let j = i + 1; j <= texte.length; j++) {
+      const n = numeros.get(texte.slice(i, j));
+      if (n === undefined) continue;
+      const cout = meilleur[i].cout + n / 50;
+      if (!meilleur[j] || cout < meilleur[j].cout) meilleur[j] = { cout, suite: [...meilleur[i].suite, n] };
+    }
+  }
+  return meilleur[texte.length]?.suite ?? null;
+}
+
+async function charger(prenoms) {
+  const attendu = Object.values(FICHIERS).reduce((a, b) => a + b, 0);
+  let recu = 0;
+  const avancer = (n) => { recu += n; postMessage({ type: 'progression', part: Math.min(0.99, recu / attendu) }); };
+  const noms = Object.keys(FICHIERS);
+  const contenus = await Promise.all(noms.map((n) => lire(n, avancer)));
+  const fichiers = Object.fromEntries(noms.map((n, i) => [n, contenus[i]]));
+  fichiers['tokens.txt'] = preparerMorceaux(fichiers['tokens.txt']);
+
+  await new Promise((resolve, reject) => {
+    self.Module = {
+      ENVIRONMENT_IS_PTHREAD: true, // saute le paquet de données d'origine : on fournit nos propres fichiers
+      wasmBinary: fichiers['sherpa-onnx-wasm-main-asr.wasm'],
+      locateFile: (f) => new URL(f, self.location.href).href,
+      print: () => {}, printErr: (t) => { journal.push(t); journal.splice(0, journal.length - 5); },
+      onAbort: (raison) => reject(new Error(String(raison))),
+      preRun: [() => {
+        for (const n of noms) {
+          if (!n.endsWith('.wasm')) self.Module.FS_createDataFile('/', n, fichiers[n], true, true, true);
+        }
+      }],
+      onRuntimeInitialized: resolve,
+    };
+    importScripts('sherpa-onnx-asr.js', 'sherpa-onnx-wasm-main-asr.js');
+  });
+
+  const rien = { encoder: '', decoder: '', model: '' };
+  const prenomsUtiles = prenoms.map(decouper).filter(Boolean).map(enCodes).join('\n');
+  reconnaisseur = createOnlineRecognizer(self.Module, {
+    featConfig: { sampleRate: 16000, featureDim: 80 },
+    modelConfig: {
+      transducer: { encoder: './encoder.onnx', decoder: './decoder.onnx', joiner: './joiner.onnx' },
+      paraformer: rien, zipformer2Ctc: rien, nemoCtc: rien, toneCtc: rien,
+      tokens: './tokens.txt', numThreads: 1, provider: 'cpu', debug: 0, modelType: '',
+      modelingUnit: 'cjkchar', bpeVocab: '',
+    },
+    decodingMethod: 'modified_beam_search',
+    maxActivePaths: 4,
+    enableEndpoint: 1,
+    rule1MinTrailingSilence: RIEN_ENTENDU,
+    rule2MinTrailingSilence: SILENCE_FIN,
+    rule3MinUtteranceLength: DUREE_MAX,
+    hotwordsFile: '', hotwordsScore: 1.5,
+    hotwordsBuf: prenomsUtiles, hotwordsBufSize: new TextEncoder().encode(prenomsUtiles).length,
+    ctcFstDecoderConfig: { graph: '', maxActive: 3000 },
+    ruleFsts: '', ruleFars: '',
+  });
+}
+
+function decoder() {
+  while (reconnaisseur.isReady(ecoute.flux)) reconnaisseur.decode(ecoute.flux);
+  const texte = enClair(reconnaisseur.getResult(ecoute.flux).text);
+  if (texte !== ecoute.texte) {
+    ecoute.texte = texte;
+    postMessage({ type: 'texte', id: ecoute.id, texte });
+  }
+}
+
+function terminer(cause) {
+  // Un peu de silence pour faire sortir les derniers mots. Même fréquence que le micro : le moteur
+  // s'arrête net si elle change pendant une écoute.
+  ecoute.flux.acceptWaveform(ecoute.frequence, new Float32Array(Math.round(ecoute.frequence * 1.2)));
+  ecoute.flux.inputFinished();
+  decoder();
+  ecoute.flux.free();
+  postMessage({ type: 'termine', id: ecoute.id, texte: ecoute.texte, cause });
+  ecoute = null;
+}
+
+function traiter(m) {
+  if (m.type === 'debut') {
+    ecoute?.flux.free();
+    ecoute = { id: m.id, flux: reconnaisseur.createStream(), texte: '', frequence: 16000 };
+  } else if (!ecoute || ecoute.id !== m.id) {
+    // son ou fin d'une écoute déjà terminée
+  } else if (m.type === 'son') {
+    ecoute.frequence = m.frequence;
+    ecoute.flux.acceptWaveform(m.frequence, m.echantillons);
+    decoder();
+    if (reconnaisseur.isEndpoint(ecoute.flux)) terminer('silence');
+  } else if (m.type === 'fin') {
+    terminer('appui');
+  }
+}
+
+onmessage = async ({ data }) => {
+  try {
+    if (data.type === 'charger') {
+      await charger(data.prenoms);
+      postMessage({ type: 'pret' });
+      while (attente.length) traiter(attente.shift());
+    } else if (reconnaisseur) traiter(data);
+    else attente.push(data);
+  } catch (e) {
+    postMessage({ type: 'panne', message: [e?.message ?? String(e), ...journal].join(' / ') });
+  }
+};
