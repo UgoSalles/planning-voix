@@ -28,6 +28,7 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 
 ## Tuto
 - Proposé à la première ouverture tant qu'il n'y a pas d'enfant, puis par « ⋯ » > Refaire l'essai guidé.
+- Une fois fini ou quitté, plus aucune consigne ne reste à l'écran (demande d'ugo).
 - Cinq étapes, en vrai : ajouter un enfant, ses horaires, changer un jour, annuler, ouvrir un jour. « Passer » fait l'étape à sa place.
 - Il se joue sur un planning d'essai, jamais enregistré. Le vrai planning n'est ni lu ni modifié.
 
