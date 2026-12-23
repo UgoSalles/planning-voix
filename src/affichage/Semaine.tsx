@@ -3,15 +3,18 @@ import { JOURS, dateTitre, jourDuMois, jourSemaine, semaineDe, type DateISO } fr
 import { exceptionDe, gardesDu, habituel, plageEnClair, type Garde } from '../planning/planning';
 import type { Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
-import { ESPACE_COLONNES, repartir } from './repartir';
+import { hauteurJour, repartir } from './repartir';
 
 type Props = { planning: Planning; ancre: DateISO; aujourdhui: DateISO; ouvrirJour: (d: DateISO) => void };
 
 export const horaires = (g: Garde) => g.plages.map(plageEnClair).join(', ');
 
-const COLONNE_DATE = 58;
+/** Colonne de la date et marge de droite, comme dans style.css. */
+const COLONNE_DATE = 50;
 const BORD = 10;
-const POLICE = { prenom: 700, heures: 600 };
+/** Trait de couleur devant le prénom. */
+const TRAIT = 10;
+const POLICE = { prenom: 700, heures: 500 };
 let crayon: CanvasRenderingContext2D | null = null;
 function largeurTexte(texte: string, graisse: number, taille: number, police: string): number {
   crayon ??= document.createElement('canvas').getContext('2d');
@@ -41,34 +44,23 @@ export function Semaine({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
     }))
     // Le week-end n'apparaît que s'il y a une garde.
     .filter(({ date, gardes }) => jourSemaine(date) <= 5 || gardes.length > 0), [planning, ancre]);
-  const { taille, places, premieres, prenoms, ecart } = useMemo(() => {
-    const largeur = place.largeur - COLONNE_DATE - BORD;
-    const etiquette = (g: Garde, t: number) => largeurTexte(g.enfant.prenom, POLICE.prenom, t, place.police) + 12;
-    const heures = (g: Garde, t: number) => largeurTexte(horaires(g), POLICE.heures, t, place.police) + 7;
-    const r = repartir(jours.map((j) => j.gardes), { largeur, hauteur: place.hauteur }, (g, t) => etiquette(g, t) + heures(g, t));
-    // Un enfant par ligne : les heures s'alignent, si la place le permet.
-    const seuls = r.jours.flatMap((j) => (j.colonnes === 1 ? j.lignes.flat() : []));
-    const commune = Math.max(0, ...seuls.map((g) => etiquette(g, r.taille)));
-    const aligne = seuls.every((g) => commune + heures(g, r.taille) <= largeur);
-    // Deux par ligne : la seconde colonne s'aligne sur le plus large de la première, si la place le permet.
-    const l = (g: Garde) => etiquette(g, r.taille) + heures(g, r.taille);
-    const colonnes = r.jours.map((j) => {
-      const paires = j.lignes.filter((x) => x.length === 2) as [Garde, Garde][];
-      const premiere = Math.max(0, ...paires.map(([a]) => l(a)));
-      return paires.every(([, b]) => premiere + ESPACE_COLONNES + l(b) <= largeur) ? premiere : 0;
-    });
-    const lignes = r.jours.reduce((s, j) => s + j.lignes.length, 0);
-    return { taille: r.taille, places: r.jours, premieres: colonnes, prenoms: aligne ? commune : 0, ecart: Math.min(7, Math.floor(r.libre / 2 / Math.max(1, lignes))) };
-  }, [jours, place]);
+  const { reglage, jours: places, prenom, heures, moities } = useMemo(() => repartir(
+    jours.map((j) => j.gardes), { largeur: place.largeur - COLONNE_DATE - BORD, hauteur: place.hauteur },
+    (g, t) => ({
+      prenom: largeurTexte(g.enfant.prenom, POLICE.prenom, t, place.police) + TRAIT,
+      heures: g.plages.map((p) => largeurTexte(plageEnClair(p), POLICE.heures, t, place.police) + 1),
+    }),
+  ), [jours, place]);
+  const mesures = { '--taille': `${reglage.taille}px`, '--ligne': `${reglage.ligne}px`, '--prenom': `${prenom}px`, '--heures': `${heures}px` };
 
   return (
-    <div className="semaine" ref={cadre} style={{ '--taille': `${taille}px`, '--ecart': `${ecart}px`, ...(prenoms && { '--prenoms': `${prenoms}px` }) } as React.CSSProperties}>
+    <div className="semaine" ref={cadre} style={mesures as React.CSSProperties}>
       {jours.map(({ date, gardes, enVacances }, i) => {
-        const { lignes, reste, colonnes } = places[i] as (typeof places)[number];
+        const { lignes, reste } = places[i] as (typeof places)[number];
         const estAujourdhui = date === aujourdhui;
         return (
           <button
-            key={date} type="button" className={`jour${estAujourdhui ? ' jour-actuel' : ''}`} style={{ flexGrow: Math.max(2, lignes.length) }}
+            key={date} type="button" className={`jour${estAujourdhui ? ' jour-actuel' : ''}`} style={{ minHeight: hauteurJour(lignes.length + (reste ? 1 : 0), reglage) }}
             onClick={() => ouvrirJour(date)}
             aria-label={`${dateTitre(date)}${estAujourdhui ? ', aujourd’hui' : ''} : ${gardes.map((g) => `${g.enfant.prenom} ${horaires(g)}`).join(', ') || 'personne'}`}
           >
@@ -77,17 +69,17 @@ export function Semaine({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
               <span className="jour-numero">{jourDuMois(date)}</span>
             </span>
             <span className="jour-gardes">
-              {lignes.map((ligne, k) => (
-                <span className={`ligne ligne-${colonnes}`} key={ligne[0]?.enfant.id ?? 'reste'}>
+              {lignes.map((ligne) => (
+                <span className={`ligne ligne-${moities}`} key={ligne[0]?.enfant.id}>
                   {ligne.map((g) => (
-                    <span className="garde" key={g.enfant.id} style={ligne.length === 2 && g === ligne[0] ? { minWidth: premieres[i] } : undefined}>
-                      <span className="garde-prenom"><Etiquette enfant={g.enfant} /></span>
-                      <span className="garde-heures">{horaires(g)}</span>
+                    <span className={`garde garde-${g.plages.length > 1 ? 'double' : 'simple'}`} key={g.enfant.id}>
+                      <Etiquette enfant={g.enfant} />
+                      {g.plages.map((p) => <span className="heures" key={p.debut}>{plageEnClair(p)}</span>)}
                     </span>
                   ))}
-                  {reste > 0 && k === lignes.length - 1 && <span className="garde-reste">+{reste}</span>}
                 </span>
               ))}
+              {reste > 0 && <span className="garde-reste">+{reste}</span>}
               {gardes.length === 0 && <span className="personne">Personne{enVacances.length > 0 && ', vacances'}</span>}
             </span>
           </button>

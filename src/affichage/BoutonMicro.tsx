@@ -16,7 +16,7 @@ export function BoutonMicro({ phase, niveau, moteur, onClick }: Props) {
         aria-label={etat === 'ecoute' ? 'Terminer la phrase' : 'Parler'}
         style={{ '--niveau': Math.min(1, niveau * 4) } as React.CSSProperties}
       >
-        <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
           {etat === 'ecoute' ? <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /> : (
             <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor" />
@@ -25,6 +25,11 @@ export function BoutonMicro({ phase, niveau, moteur, onClick }: Props) {
           )}
         </svg>
       </button>
+      {chargement && etat === 'pret' && (
+        <svg className="micro-progres" viewBox="0 0 60 60" aria-hidden="true">
+          <circle cx="30" cy="30" r="28" pathLength="100" strokeDasharray={`${Math.round(moteur.part * 100)} 100`} />
+        </svg>
+      )}
       <span className="micro-etat" role="status">{texte}</span>
     </div>
   );

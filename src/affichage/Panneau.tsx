@@ -5,7 +5,7 @@ import { Etiquette } from './Etiquette';
 import type { Phase } from './useDialogue';
 
 type Props = {
-  phase: Phase; prenoms: string[];
+  phase: Phase; prenoms: string[]; preparation: number | null;
   choisir: (valeur: string) => void; valider: () => void; redire: () => void; fermer: () => void; ecrire: (texte: string) => void;
 };
 
@@ -34,7 +34,7 @@ function Secours({ ecrire }: { ecrire: (texte: string) => void }) {
   );
 }
 
-export function Panneau({ phase, prenoms, choisir, valider, redire, fermer, ecrire }: Props) {
+export function Panneau({ phase, prenoms, preparation, choisir, valider, redire, fermer, ecrire }: Props) {
   if (phase.nom === 'repos') return null;
   const propre = (texte: string) => mettreAuPropre(texte, prenoms);
   const danger = phase.nom === 'recap' && phase.lignes.some((l) => l.danger);
@@ -46,6 +46,7 @@ export function Panneau({ phase, prenoms, choisir, valider, redire, fermer, ecri
 
       {(phase.nom === 'ecoute' || phase.nom === 'analyse') && (
         <>
+          <p className="panneau-etat">{phase.nom === 'analyse' ? 'J’analyse' : 'J’écoute'}{preparation !== null && ` (le micro se prépare : ${preparation} %)`}</p>
           {question && <p className="panneau-question">{question.texte}</p>}
           <p className={`entendu${phase.texte ? '' : ' entendu-vide'}`}>
             {phase.texte ? propre(phase.texte) : phase.nom === 'analyse' ? 'Un instant…' : phase.capte ? 'Parle, je t’écoute.' : 'J’ouvre le micro…'}

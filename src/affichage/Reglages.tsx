@@ -3,6 +3,7 @@ import { dateEnClair, dateTitre, type DateISO } from '../planning/dates';
 import { depuisSauvegarde, versSauvegarde } from '../planning/stockage';
 import type { Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
+import { THEMES, appliquerTheme, lireTheme } from './theme';
 
 type Props = {
   planning: Planning; aujourdhui: DateISO; sauvegardeLe: DateISO | undefined; protege: boolean | null;
@@ -29,6 +30,7 @@ export async function exporter(planning: Planning, aujourdhui: DateISO): Promise
 export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegarde, remplacer, fermer }: Props) {
   const entree = useRef<HTMLInputElement>(null);
   const [aReprendre, setAReprendre] = useState<{ planning: Planning; date: DateISO } | null>(null);
+  const [theme, setTheme] = useState(lireTheme);
   const [erreur, setErreur] = useState('');
 
   const lireFichier = async (fichier: File | undefined) => {
@@ -39,8 +41,8 @@ export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegar
   };
 
   return (
-    <div className="reglages" role="dialog" aria-label="Sauvegarde et enfants">
-      <header className="barre-haut"><h1>Sauvegarde</h1><button type="button" className="rond" onClick={fermer} aria-label="Fermer">×</button></header>
+    <div className="reglages" role="dialog" aria-label="Réglages">
+      <header className="barre-haut"><h1>Réglages</h1><button type="button" className="rond" onClick={fermer} aria-label="Fermer">×</button></header>
       <div className="reglages-corps">
         {aReprendre ? (
           <section>
@@ -55,6 +57,16 @@ export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegar
         ) : (
           <>
             <section>
+              <h2 id="theme">Thème</h2>
+              <div className="themes" role="radiogroup" aria-labelledby="theme">
+                {THEMES.map(([valeur, nom]) => (
+                  <button key={valeur} type="button" role="radio" aria-checked={theme === valeur} onClick={() => { setTheme(valeur); appliquerTheme(valeur); }}>{nom}</button>
+                ))}
+              </div>
+              <p className="aide">Auto suit le réglage clair ou sombre de l’iPhone.</p>
+            </section>
+            <section>
+              <h2>Sauvegarde</h2>
               <p>{sauvegardeLe ? `Dernière sauvegarde : ${dateTitre(sauvegardeLe, aujourdhui)}.` : 'Aucune sauvegarde pour l’instant.'}</p>
               <button type="button" className="bouton bouton-plein" onClick={async () => { if (await exporter(planning, aujourdhui)) sauvegarde(); }}>Sauvegarder le planning</button>
               <p className="aide">Choisis « Enregistrer dans Fichiers » ou envoie-le-toi. Le fichier contient les prénoms et les horaires.</p>

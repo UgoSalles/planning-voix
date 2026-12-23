@@ -11,6 +11,16 @@
     <meta name="apple-mobile-web-app-title" content="Planning" />
     <meta name="format-detection" content="telephone=no, date=no" />
     <meta name="theme-color" content="#ffffff" />
+    <script>
+      // Avant le premier affichage, pour ne jamais montrer un écran blanc en thème sombre.
+      (function () {
+        var t; try { t = localStorage.getItem('theme'); } catch (e) {}
+        var sombre = t === 'sombre' || (t !== 'clair' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = sombre ? 'sombre' : 'clair';
+        if (sombre) document.querySelector('meta[name=theme-color]').content = '#1f2129';
+      })();
+    </script>
+    <style>html { background: #fff; } html[data-theme='sombre'] { background: #1f2129; color-scheme: dark; }</style>
     <link rel="icon" href="/icones/icone-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icones/apple-touch-icon.png" />
   </head>
