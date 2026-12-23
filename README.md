@@ -10,7 +10,7 @@ Adresse : https://ugosalles.github.io/planning-voix/
 ## Installer sur l'iPhone
 1. Réglages > Apps > Safari > Micro > **Autoriser**.
 2. Ouvrir l'adresse dans Safari, puis Partager > **Sur l'écran d'accueil**.
-3. Ouvrir l'appli depuis l'icône, en Wi-Fi, et attendre que « Prêt » s'affiche sous le micro (83 Mo, une seule fois).
+3. Ouvrir l'appli depuis l'icône, en Wi-Fi, et la laisser ouverte jusqu'à ce que l'anneau jaune autour du micro disparaisse (83 Mo, une seule fois).
 
 ## Reconnaissance vocale
 `public/moteur/` contient la reconnaissance vocale. Elle tourne entièrement sur le téléphone : aucun son ni texte n'est envoyé.

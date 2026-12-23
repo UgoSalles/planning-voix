@@ -148,6 +148,7 @@ export function App({ initial }: { initial: Etat | null }) {
   const plusTard = (jours: number, fait: boolean) =>
     garder({ ...etat, rappelLe: ajouterJours(aujourdhui, jours), ...(fait && { sauvegardeLe: aujourdhui }) }, fait ? { texte: 'Sauvegarde faite.' } : undefined);
 
+  const preparation = moteur.etat === 'chargement' && moteur.part > 0 ? Math.round(moteur.part * 100) : null;
   const occupe = dialogue.phase.nom !== 'repos';
   return (
     <div className="appli">
@@ -155,7 +156,7 @@ export function App({ initial }: { initial: Etat | null }) {
         <button type="button" className="rond" onClick={() => avancer(-1)} aria-label={`${unite} avant`}>‹</button>
         <h1>{titre}</h1>
         <button type="button" className="rond" onClick={() => avancer(1)} aria-label={`${unite} après`}>›</button>
-        <button type="button" className={`rond${aRappeler ? ' a-voir' : ''}`} onClick={() => setReglages(true)} aria-label="Sauvegarde et enfants">⋯</button>
+        <button type="button" className={`rond${aRappeler ? ' a-voir' : ''}`} onClick={() => setReglages(true)} aria-label="Réglages">⋯</button>
       </header>
 
       <main {...gestes}>
@@ -182,10 +183,12 @@ export function App({ initial }: { initial: Etat | null }) {
           </div>
         )}
         {!message && !occupe && !planning.enfants.length && (
-          <div className="message message-aide"><span>Appuie sur le micro et dis : <strong>« Ajoute un enfant, Léo »</strong></span></div>
+          <div className="message message-aide"><span>
+            {preparation !== null ? `Le micro se prépare : ${preparation} %. Garde l’appli ouverte.` : <>Appuie sur le micro et dis : <strong>« Ajoute un enfant, Léo »</strong></>}
+          </span></div>
         )}
         <Panneau
-          phase={dialogue.phase} prenoms={prenoms} choisir={dialogue.choisir} valider={() => void valider()}
+          phase={dialogue.phase} prenoms={prenoms} preparation={preparation} choisir={dialogue.choisir} valider={() => void valider()}
           redire={dialogue.appuyer} fermer={dialogue.fermer} ecrire={dialogue.ecrire}
         />
         <div className="commandes">

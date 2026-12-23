@@ -9,14 +9,18 @@ Planning de garde d'une assistante maternelle, sur son iPhone, modifié à la vo
 - **Jour** : frise, nombre d'enfants en même temps, remarques, liste des arrivées et départs. Une phrase sans date vise ce jour.
 - Bouton Semaine/Mois et micro toujours visibles. Glisser change de semaine, de mois ou de jour. Pincer va au mois, écarter revient à la semaine. L'appli revient à la semaine en cours après 10 minutes en arrière-plan.
 
-## Taille du texte dans la semaine (`src/affichage/repartir.ts`)
-- De 20 à 16 px, jamais moins : la plus grande taille où tout tient.
-- Jusqu'à 4 enfants : un par ligne. Au-delà, deux par ligne quand ils tiennent côte à côte. Un enfant qui vient deux fois prend la ligne.
-- Demande d'ugo (23/12/2026) : 7 enfants par jour doivent tenir. Vérifié avec 7 enfants du lundi au vendredi, dont 3 en deux passages.
-- Si ça déborde encore, les premiers puis « +2 ».
+## Présentation de la semaine (`src/affichage/repartir.ts`)
+- Un tableau calme : trait de couleur, prénom, heures, aux mêmes colonnes tous les jours. Pas d'aplats de couleur (retour d'ugo : « hyper brouillon »).
+- Petit bouton micro (52 px) et barres fines, pour laisser la hauteur aux jours.
+- Texte de 20 à 16 px, jamais moins : la plus grande taille où tout tient.
+- Un enfant par ligne tant que la semaine tient. Sinon les jours les plus chargés passent sur deux moitiés : prénom à gauche, heures à droite. Un enfant qui vient deux fois prend la ligne.
+- 7 enfants par jour tiennent, même du lundi au vendredi avec 3 enfants en deux passages. Au-delà, les premiers puis « +2 ».
+
+## Thème
+Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris foncé, pas noir pur. Gardé sur le téléphone, appliqué avant le premier affichage pour ne pas éblouir.
 
 ## Voix
-- Un appui commence, un silence de 1,4 s ou un second appui termine. États : Prêt, J'écoute, J'analyse, Erreur.
+- Un appui commence, un silence de 1,4 s ou un second appui termine. États : prêt (bleu), écoute (rouge), analyse (gris), erreur (cerclé de rouge), avec le texte dans le panneau. Un anneau jaune montre la préparation du moteur.
 - Rien n'est enregistré sans récapitulatif et **Valider**. Ensuite **Annuler** pendant 8 s, ou « annule la dernière modification » plus tard (20 dernières modifications).
 - Supprimer un enfant : bouton rouge, avec ce qui sera effacé.
 - Les heures s'affichent toujours en chiffres (7h30) et les prénoms comme ils sont enregistrés. Priorité d'ugo.
@@ -49,7 +53,7 @@ Planning de garde d'une assistante maternelle, sur son iPhone, modifié à la vo
 | 23/12/2026 | Moteur vocal sur le téléphone (sherpa-onnx, modèle français Kroko) | La reconnaissance de Safari devient sourde après une phrase (WebKit 321436) |
 | 23/12/2026 | Réglages > Apps > Safari > Micro > Autoriser | Seul moyen d'éviter la demande à chaque ouverture (WebKit 327237) |
 | 23/12/2026 | Compréhension par règles, sans IA | Suffisante aux essais (voir CLAUDE.md) |
-| 23/12/2026 | Jusqu'à 7 enfants par jour, deux par ligne | Demande d'ugo |
+| 23/12/2026 | Jusqu'à 7 enfants par jour, tableau aligné, petit micro, thème sombre | Demandes d'ugo |
 
 ## Hors périmètre (à proposer, jamais à ajouter sans accord)
 Salaire, contrat, partage avec les parents, notifications.

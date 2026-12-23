@@ -48,7 +48,7 @@ export function Jour({ planning, date }: { planning: Planning; date: DateISO }) 
               {reperes.map((m) => <span key={m} className="frise-trait" style={{ left: place(m) }} />)}
               {gardes.map((g) => (
                 <div className="frise-enfant" key={g.enfant.id}>
-                  <div className="garde"><Etiquette enfant={g.enfant} /><span className="garde-heures">{horaires(g)}</span></div>
+                  <div className="frise-tete"><Etiquette enfant={g.enfant} /><span className="garde-heures">{horaires(g)}</span></div>
                   <div className="frise-piste">
                     {g.plages.map((p) => (
                       <span key={p.debut} className="frise-barre" style={{ left: place(p.debut), width: `${((p.fin - p.debut) / (fin - debut)) * 100}%`, backgroundColor: couleur(g.enfant.couleur) }} />

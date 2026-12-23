@@ -18,7 +18,7 @@ Lire SPEC.md avant chaque modification, et le tenir à jour. Si une demande cont
 - Texte des écrans : français simple, prénoms et heures à 16 px au moins, boutons à 44 px au moins.
 
 ## Vérifier
-`npm test`, `npm run typecheck`, `npm run build`. Contrôler l'écran en 390 × 844, zones sûres comprises (47 px en haut, 34 px en bas).
+`npm test`, `npm run typecheck`, `npm run build`. Contrôler l'écran en 390 × 844, zones sûres comprises (47 px en haut, 34 px en bas), en thème clair et sombre.
 
 Score mesuré le 23/12/2026 : 62 phrases écrites avant tout essai, 56 comprises du premier coup (90 %). Elles servent maintenant de tests ; pour mesurer à nouveau, en écrire de nouvelles.
 
