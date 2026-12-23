@@ -215,11 +215,6 @@ export function App({ initial }: { initial: Etat | null }) {
             <button type="button" onClick={async () => { if (await exporter(planning, aujourdhui)) void plusTard(RAPPEL_SAUVEGARDE, true); }}>Oui</button>
           </div>
         )}
-        {!message && !occupe && !planning.enfants.length && tuto === null && (
-          <div className="message message-aide"><span>
-            {preparation !== null ? `Le micro se prépare : ${preparation} %. Garde l’appli ouverte.` : <>Appuie sur le micro et dis : <strong>« Ajoute un enfant, Léo »</strong></>}
-          </span></div>
-        )}
         <Panneau
           phase={dialogue.phase} prenoms={prenoms} preparation={preparation} modele={etape?.phrase} choisir={dialogue.choisir} valider={() => void valider()}
           redire={dialogue.appuyer} fermer={dialogue.fermer} ecrire={dialogue.ecrire}
