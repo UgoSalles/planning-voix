@@ -66,22 +66,26 @@ function preparerMorceaux(octets) {
   return new TextEncoder().encode(`${table.join('\n')}\n`);
 }
 
-/** Découpe la plus probable d'un prénom : les morceaux fréquents ont les plus petits numéros. */
-function decouper(prenom) {
-  const texte = `▁${prenom}`;
+/**
+ * Les découpes les plus probables d'un prénom : le moins de morceaux possible, comme le fait le
+ * modèle. Une découpe en petits morceaux ne correspondrait à rien et le prénom ne serait pas favorisé.
+ */
+function decouper(mot) {
+  const texte = `▁${mot}`;
   const numeros = new Map(morceaux.map((m, n) => [m, n]));
-  const meilleur = Array(texte.length + 1).fill(null);
-  meilleur[0] = { cout: 0, suite: [] };
+  const pistes = Array.from({ length: texte.length + 1 }, () => []);
+  pistes[0].push({ cout: 0, suite: [] });
   for (let i = 0; i < texte.length; i++) {
-    if (!meilleur[i]) continue;
-    for (let j = i + 1; j <= texte.length; j++) {
-      const n = numeros.get(texte.slice(i, j));
-      if (n === undefined) continue;
-      const cout = meilleur[i].cout + n / 50;
-      if (!meilleur[j] || cout < meilleur[j].cout) meilleur[j] = { cout, suite: [...meilleur[i].suite, n] };
+    for (const { cout, suite } of pistes[i]) {
+      for (let j = i + 1; j <= texte.length; j++) {
+        const n = numeros.get(texte.slice(i, j));
+        if (n === undefined) continue;
+        pistes[j].push({ cout: cout + 1 + n / 2000, suite: [...suite, n] });
+        pistes[j].sort((a, b) => a.cout - b.cout).splice(3);
+      }
     }
   }
-  return meilleur[texte.length]?.suite ?? null;
+  return pistes[texte.length].map((p) => p.suite);
 }
 
 async function charger(prenoms) {
@@ -111,7 +115,9 @@ async function charger(prenoms) {
   });
 
   const rien = { encoder: '', decoder: '', model: '' };
-  const prenomsUtiles = prenoms.map(decouper).filter(Boolean).map(enCodes).join('\n');
+  const prenomsUtiles = [...new Set(
+    prenoms.flatMap((p) => p.split(/[ -]/)).flatMap((p) => [p, p.toLowerCase()]).flatMap(decouper).map(enCodes),
+  )].join('\n');
   reconnaisseur = createOnlineRecognizer(self.Module, {
     featConfig: { sampleRate: 16000, featureDim: 80 },
     modelConfig: {
@@ -121,12 +127,12 @@ async function charger(prenoms) {
       modelingUnit: 'cjkchar', bpeVocab: '',
     },
     decodingMethod: 'modified_beam_search',
-    maxActivePaths: 4,
+    maxActivePaths: 12,
     enableEndpoint: 1,
     rule1MinTrailingSilence: RIEN_ENTENDU,
     rule2MinTrailingSilence: SILENCE_FIN,
     rule3MinUtteranceLength: DUREE_MAX,
-    hotwordsFile: '', hotwordsScore: 1.5,
+    hotwordsFile: '', hotwordsScore: 2.5, // mesuré : au-delà de 3, il entend des prénoms partout
     hotwordsBuf: prenomsUtiles, hotwordsBufSize: new TextEncoder().encode(prenomsUtiles).length,
     ctcFstDecoderConfig: { graph: '', maxActive: 3000 },
     ruleFsts: '', ruleFars: '',

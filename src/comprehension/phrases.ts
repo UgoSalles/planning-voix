@@ -167,7 +167,7 @@ export const PHRASES_DU_MOTEUR: [string, string][] = [
   ['Je dis Tom de sept heures trente à huit heures trente et de seize heures trente à dix-huit heures trente heures.', 'Tom 07/01 7h30–8h30 et 16h30–18h30'],
   ["Vendredi, c'est Tom à la place des mains.", '? À la place de qui ? [Léo / Emma]'],
   ['Il le vient tous les lundis et mardi de huit heures à dix-sept heures trente.', '? Pour quel enfant ? [Léo / Emma / Tom]'],
-  ['Supprime Ton.', '? J’ai entendu « Ton ». C’est Tom ? [Tom]'],
+  ['Supprime Ton.', '-Tom'],
 ];
 
 /** Demandes d'ugo du 23/12/2026 : ajouter un enfant et rien d'autre ; proposer d'écrire un prénom signalé comme mal écrit. */
@@ -188,6 +188,15 @@ export const PHRASES_AJOUT: [string, string][] = [
   ['Ajoute un enfant demain', '? Comment s’appelle l’enfant ? []'],
   ['ajoute lundi', '? Pour quel enfant ? [Léo / Emma / Tom]'],
   ['mets les enfants lundi de 8h à 17h', 'Léo 11/01 8h–17h | Emma 11/01 8h–17h'],
+  ['Ajoute un enfant titoine.', '+Titouan'],
+  ['Ajoute un enfant à Pauline.', '+Apolline'],
+  ['Ajoute à un enfant Gabriel', '+Gabriel'],
+  ['Ajoute un enfant plus beau.', '? Comment s’appelle l’enfant ? []'],
+  ['Lundi, Léo pas à 16h30', 'Léo 11/01 8h–16h30'],
+  ['Léo vient demande huit heures à douze heures', 'Léo 07/01 8h–12h'],
+  ['Demain, Léo part à 16h30. Emm', 'Léo 07/01 8h–16h30'],
+  ['Demain Léo part à 16h3', 'Léo 07/01 8h–16h30'],
+  ['Demain Siméo part à 15h', '? Je ne connais pas Siméo. Qui est-ce ? [Ajouter Siméo / Léo / Emma / Tom]'],
   ['Ajoute un enfant Eliot avec un Y', 'écrire Eliot (nouveau)'],
   ['Eliot avec un y', 'écrire Eliot (nouveau)'],
   ['Léo avec un y à la fin', 'écrire Léo'],

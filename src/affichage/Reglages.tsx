@@ -10,6 +10,7 @@ type Props = {
   planning: Planning; aujourdhui: DateISO; sauvegardeLe: DateISO | undefined; protege: boolean | null;
   sauvegarde: () => void; remplacer: (planning: Planning, date: DateISO) => void; fermer: () => void; revoirTuto: () => void;
   ecrirePrenom: (prenom: string, enfantId?: string) => void;
+  derniere: string | undefined; annuler: () => void;
 };
 
 /** Ouvre la feuille de partage de l'iPhone, ou télécharge le fichier ailleurs. Rend faux si la personne renonce. */
@@ -29,7 +30,7 @@ export async function exporter(planning: Planning, aujourdhui: DateISO): Promise
   return true;
 }
 
-export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegarde, remplacer, fermer, revoirTuto, ecrirePrenom }: Props) {
+export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegarde, remplacer, fermer, revoirTuto, ecrirePrenom, derniere, annuler }: Props) {
   const entree = useRef<HTMLInputElement>(null);
   const [aReprendre, setAReprendre] = useState<{ planning: Planning; date: DateISO } | null>(null);
   const [theme, setTheme] = useState(lireTheme);
@@ -59,6 +60,13 @@ export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegar
           </section>
         ) : (
           <>
+            {derniere && (
+              <section>
+                <h2>Dernière modification</h2>
+                <p>{derniere}</p>
+                <button type="button" className="bouton" onClick={() => { annuler(); fermer(); }}>Annuler cette modification</button>
+              </section>
+            )}
             <section>
               <h2 id="theme">Thème</h2>
               <div className="themes" role="radiogroup" aria-labelledby="theme">

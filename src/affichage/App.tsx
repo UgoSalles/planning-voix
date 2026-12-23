@@ -19,7 +19,7 @@ import { ETAPES, faireEtape, noterTutoVu, tutoVu } from './tuto';
 import { useDialogue } from './useDialogue';
 import { useGestes } from './useGestes';
 
-const DUREE_ANNULER = 8000;
+const DUREE_MESSAGE = 8000;
 const RETOUR_ACCUEIL = 10 * 60_000; // après 10 min en arrière-plan, l'appli rouvre sur la semaine en cours
 const RAPPEL_SAUVEGARDE = 30; // jours
 
@@ -45,7 +45,6 @@ function premiereDate(actions: Action[]): DateISO | undefined {
 
 const etatVide = (): Etat => ({ planning: planningVide(), historique: [] });
 
-type Message = { texte: string; annuler?: boolean; corriger?: { id: string; prenom: string } };
 
 export function App({ initial }: { initial: Etat | null }) {
   const [reel, setReel] = useState<Etat>(initial ?? etatVide);
@@ -60,12 +59,13 @@ export function App({ initial }: { initial: Etat | null }) {
   const [jour, setJour] = useState<DateISO | null>(null);
   const [sens, setSens] = useState<'avant' | 'apres' | ''>('');
   const [moteur, setMoteur] = useState<EtatMoteur>({ etat: 'chargement', part: 0 });
-  const [message, setMessage] = useState<Message | null>(null);
+  /** Seulement quand quelque chose a échoué : ce qui est validé se voit déjà dans le planning. */
+  const [message, setMessage] = useState<string | null>(null);
   const [reglages, setReglages] = useState(false);
   const [protege, setProtege] = useState<boolean | null>(null);
   const { planning, historique } = etat;
   const prenoms = planning.enfants.map((e) => e.prenom);
-  const dialogue = useDialogue({ ecoute, planning, historique, aujourdhui, jourOuvert: jour ?? undefined, ajouter: (actions) => ajouter(actions) });
+  const dialogue = useDialogue({ ecoute, planning, historique, aujourdhui, jourOuvert: jour ?? undefined });
 
   useEffect(() => { surMoteur = setMoteur; }, []);
   // Pendant l'essai, « Léo » est attendu dès la première phrase ; ça évite aussi de recharger le moteur entre deux étapes.
@@ -75,7 +75,7 @@ export function App({ initial }: { initial: Etat | null }) {
 
   useEffect(() => {
     if (!message) return;
-    const t = setTimeout(() => setMessage(null), DUREE_ANNULER);
+    const t = setTimeout(() => setMessage(null), DUREE_MESSAGE);
     return () => clearTimeout(t);
   }, [message]);
 
@@ -95,43 +95,32 @@ export function App({ initial }: { initial: Etat | null }) {
   }, []);
 
   /** N'affiche le nouvel état qu'une fois écrit sur le téléphone. */
-  const garder = useCallback(async (nouveau: Etat, reussite?: Message) => {
+  const garder = useCallback(async (nouveau: Etat) => {
     if (enEssai) { setEssai(nouveau); return true; }
     try {
       await enregistrer(nouveau);
       setReel(nouveau);
-      setMessage(reussite ?? null);
+      setMessage(null);
       return true;
     } catch (e) {
       console.error(e);
-      setMessage({ texte: 'Le téléphone n’a pas pu enregistrer. Rien n’a changé, réessaie.' });
+      setMessage('Le téléphone n’a pas pu enregistrer. Rien n’a changé, réessaie.');
       return false;
     }
   }, [enEssai]);
 
-  const changer = (actions: Action[], resume: string, reussite: Message) =>
-    garder({ ...etat, planning: appliquerTout(planning, actions), historique: ajouterEtape(historique, { avant: planning, resume }) }, reussite);
+  const changer = (actions: Action[], resume: string) =>
+    garder({ ...etat, planning: appliquerTout(planning, actions), historique: ajouterEtape(historique, { avant: planning, resume }) });
 
-  const ajouter = (actions: Action[]) => {
-    const nouveaux = actions.flatMap((a) => (a.type === 'ajouterEnfant' ? [a] : []));
-    const texte = `${nouveaux.length > 1 ? 'Enfants ajoutés' : 'Enfant ajouté'} : ${nouveaux.map((a) => a.prenom).join(', ')}`;
-    void changer(actions, texte, { texte, ...(nouveaux.length === 1 && nouveaux[0] ? { corriger: nouveaux[0] } : { annuler: true }) });
-  };
   /** Prénom écrit à la main : un nouvel enfant, ou la correction d'un enfant connu. */
   const ecrirePrenom = (prenom: string, enfantId?: string) => {
-    if (!enfantId) { ajouter([{ type: 'ajouterEnfant', id: nouvelId(planning, prenom), prenom }]); return; }
-    const texte = `Prénom corrigé : ${prenom}`;
-    void changer([{ type: 'renommerEnfant', enfantId, prenom }], texte, { texte, annuler: true });
-  };
-
-  const corriger = ({ corriger: enfant }: Message) => {
-    setMessage(null);
-    if (enfant) dialogue.ecrirePrenom(enfant.prenom, enfant.id);
+    if (enfantId) void changer([{ type: 'renommerEnfant', enfantId, prenom }], `Prénom corrigé : ${prenom}`);
+    else void changer([{ type: 'ajouterEnfant', id: nouvelId(planning, prenom), prenom }], `Nouvel enfant : ${prenom}`);
   };
 
   const annuler = () => {
     const derniere = historique.at(-1);
-    if (derniere) void garder({ ...etat, planning: derniere.avant, historique: historique.slice(0, -1) }, { texte: 'C’est annulé.' });
+    if (derniere) void garder({ ...etat, planning: derniere.avant, historique: historique.slice(0, -1) });
   };
 
   const montrer = (date: DateISO) => {
@@ -146,7 +135,7 @@ export function App({ initial }: { initial: Etat | null }) {
     dialogue.fermer();
     if (phase.actions.some((a) => a.type === 'annuler')) { annuler(); return; }
     const resume = phase.lignes.map(ligneEnClair).join(' ; ');
-    const fait = await changer(phase.actions, resume, { texte: 'C’est noté.', annuler: true });
+    const fait = await changer(phase.actions, resume);
     const date = premiereDate(phase.actions);
     const visible = date && (jour ? date === jour : vue === 'mois' ? date.slice(0, 7) === ancre.slice(0, 7) : lundiDe(date) === lundiDe(ancre));
     if (fait && date && !visible) montrer(date);
@@ -173,10 +162,10 @@ export function App({ initial }: { initial: Etat | null }) {
   const aRappeler = planning.habitudes.length + Object.keys(planning.exceptions).length > 0
     && (etat.rappelLe ? aujourdhui >= etat.rappelLe : false);
   useEffect(() => {
-    if (!etat.rappelLe && planning.enfants.length) void garder({ ...etat, rappelLe: ajouterJours(aujourdhui, RAPPEL_SAUVEGARDE) }, message ?? undefined);
-  }, [etat, planning.enfants.length, aujourdhui, garder, message]);
+    if (!etat.rappelLe && planning.enfants.length) void garder({ ...etat, rappelLe: ajouterJours(aujourdhui, RAPPEL_SAUVEGARDE) });
+  }, [etat, planning.enfants.length, aujourdhui, garder]);
   const plusTard = (jours: number, fait: boolean) =>
-    garder({ ...etat, rappelLe: ajouterJours(aujourdhui, jours), ...(fait && { sauvegardeLe: aujourdhui }) }, fait ? { texte: 'Sauvegarde faite.' } : undefined);
+    garder({ ...etat, rappelLe: ajouterJours(aujourdhui, jours), ...(fait && { sauvegardeLe: aujourdhui }) });
 
   const preparation = moteur.etat === 'chargement' && moteur.part > 0 ? Math.round(moteur.part * 100) : null;
 
@@ -223,9 +212,7 @@ export function App({ initial }: { initial: Etat | null }) {
         {etape && typeof tuto === 'number' && !occupe && <CarteTuto numero={tuto} preparation={preparation} passer={passer} quitter={quitterTuto} />}
         {message && !occupe && tuto === null && (
           <div className="message" role="status">
-            <span>{message.texte}</span>
-            {message.corriger && <button type="button" onClick={() => corriger(message)}>Corriger</button>}
-            {message.annuler && <button type="button" onClick={annuler}>Annuler</button>}
+            <span>{message}</span>
           </div>
         )}
         {!message && !occupe && aRappeler && tuto === null && (
@@ -253,14 +240,13 @@ export function App({ initial }: { initial: Etat | null }) {
       {reglages && (
         <Reglages
           planning={planning} aujourdhui={aujourdhui} sauvegardeLe={etat.sauvegardeLe} protege={protege} fermer={() => setReglages(false)} revoirTuto={() => { setReglages(false); commencerTuto(); }}
-          ecrirePrenom={ecrirePrenom}
+          ecrirePrenom={ecrirePrenom} derniere={historique.at(-1)?.resume} annuler={annuler}
           sauvegarde={() => void plusTard(RAPPEL_SAUVEGARDE, true)}
           remplacer={(p, date) => {
             setReglages(false);
-            void garder(
-              { ...etat, planning: p, historique: ajouterEtape(historique, { avant: planning, resume: `Sauvegarde du ${dateTitre(date).toLowerCase()} reprise` }) },
-              { texte: 'Sauvegarde reprise.', annuler: true },
-            );
+            void garder({
+              ...etat, planning: p, historique: ajouterEtape(historique, { avant: planning, resume: `Sauvegarde du ${dateTitre(date).toLowerCase()} reprise` }),
+            });
           }}
         />
       )}

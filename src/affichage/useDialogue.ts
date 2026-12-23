@@ -1,5 +1,5 @@
 // Fait le lien entre l'écoute, la compréhension et le récapitulatif.
-// Le planning ne change jamais sans `valider`. Seul l'ajout d'un enfant est fait tout de suite.
+// Rien n'est enregistré sans `valider`.
 
 import { useEffect, useRef, useState } from 'react';
 import { comprendre, repondre } from '../comprehension/comprendre';
@@ -22,7 +22,6 @@ export type Phase =
 
 type Entrees = {
   ecoute: Ecoute; planning: Planning; historique: Etape[]; aujourdhui: DateISO; jourOuvert: DateISO | undefined;
-  ajouter: (actions: Action[]) => void;
 };
 
 export function useDialogue(entrees: Entrees) {
@@ -46,26 +45,19 @@ export function useDialogue(entrees: Entrees) {
     return { nom: 'recap', phrase, actions: r.actions, notes: r.notes, lignes: recapituler(planning, r.actions, aujourdhui) };
   }
 
-  /** « Ajoute un enfant, Léo » : c'est fait, sans rien demander d'autre. */
-  function montrer(suite: Phase) {
-    if (suite.nom !== 'recap' || suite.notes.length || !suite.actions.every((a) => a.type === 'ajouterEnfant')) { setPhase(suite); return; }
-    setPhase({ nom: 'repos' });
-    actuelles.current.ajouter(suite.actions);
-  }
-
   /** Ce qui vient d'être dit : une réponse à la question posée, sinon une nouvelle phrase. */
   function recevoir(texte: string, attente?: EnQuestion) {
     if (attente) {
       const valeur = repondre(attente.question, texte);
       if (valeur !== null) {
         const suite = interpreter(attente.phrase, { ...attente.reponses, [attente.question.cle]: valeur });
-        if (suite.nom !== 'erreur') { montrer(suite); return; }
+        if (suite.nom !== 'erreur') { setPhase(suite); return; }
       }
       const nouvelle = interpreter(texte, {});
-      montrer(nouvelle.nom === 'erreur' ? { nom: 'question', ...attente, alerte: `Je n’ai pas compris « ${texte} ».` } : nouvelle);
+      setPhase(nouvelle.nom === 'erreur' ? { nom: 'question', ...attente, alerte: `Je n’ai pas compris « ${texte} ».` } : nouvelle);
       return;
     }
-    montrer(interpreter(texte, {}));
+    setPhase(interpreter(texte, {}));
   }
 
   /** `neuf` : redire toute la phrase, au lieu de répondre à la question posée. */
@@ -107,7 +99,7 @@ export function useDialogue(entrees: Entrees) {
       setPhase({ ...phase, actions, lignes: recapituler(planning, actions, aujourdhui) });
     },
     choisir(valeur: string) {
-      if (phase.nom === 'question') montrer(interpreter(phase.phrase, { ...phase.reponses, [phase.question.cle]: valeur }));
+      if (phase.nom === 'question') setPhase(interpreter(phase.phrase, { ...phase.reponses, [phase.question.cle]: valeur }));
     },
     ecrire(texte: string) { recevoir(texte, phase.nom === 'erreur' ? phase.attente : undefined); },
     fermer() {
