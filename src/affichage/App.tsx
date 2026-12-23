@@ -4,10 +4,10 @@ import type { EtatMoteur } from '../ecoute/types';
 import {
   MOIS, jourSemaine, suite, ajouterJours, ajouterMois, aujourdhuiParis, dateTitre, jourDuMois, lundiDe, mois, moisTitre, type DateISO,
 } from '../planning/dates';
-import { appliquerTout, planningVide } from '../planning/planning';
+import { appliquerTout, nouvelId, planningVide } from '../planning/planning';
 import { ligneEnClair } from '../planning/recap';
 import { ajouterEtape, enregistrer, proteger, type Etat } from '../planning/stockage';
-import type { Action, Planning } from '../planning/types';
+import type { Action } from '../planning/types';
 import { BoutonMicro } from './BoutonMicro';
 import { Jour } from './Jour';
 import { Mois } from './Mois';
@@ -45,7 +45,7 @@ function premiereDate(actions: Action[]): DateISO | undefined {
 
 const etatVide = (): Etat => ({ planning: planningVide(), historique: [] });
 
-type Message = { texte: string; annuler?: boolean };
+type Message = { texte: string; annuler?: boolean; corriger?: { id: string; prenom: string } };
 
 export function App({ initial }: { initial: Etat | null }) {
   const [reel, setReel] = useState<Etat>(initial ?? etatVide);
@@ -65,7 +65,7 @@ export function App({ initial }: { initial: Etat | null }) {
   const [protege, setProtege] = useState<boolean | null>(null);
   const { planning, historique } = etat;
   const prenoms = planning.enfants.map((e) => e.prenom);
-  const dialogue = useDialogue({ ecoute, planning, historique, aujourdhui, jourOuvert: jour ?? undefined });
+  const dialogue = useDialogue({ ecoute, planning, historique, aujourdhui, jourOuvert: jour ?? undefined, ajouter: (actions) => ajouter(actions) });
 
   useEffect(() => { surMoteur = setMoteur; }, []);
   // Pendant l'essai, « Léo » est attendu dès la première phrase ; ça évite aussi de recharger le moteur entre deux étapes.
@@ -109,6 +109,26 @@ export function App({ initial }: { initial: Etat | null }) {
     }
   }, [enEssai]);
 
+  const changer = (actions: Action[], resume: string, reussite: Message) =>
+    garder({ ...etat, planning: appliquerTout(planning, actions), historique: ajouterEtape(historique, { avant: planning, resume }) }, reussite);
+
+  const ajouter = (actions: Action[]) => {
+    const nouveaux = actions.flatMap((a) => (a.type === 'ajouterEnfant' ? [a] : []));
+    const texte = `${nouveaux.length > 1 ? 'Enfants ajoutés' : 'Enfant ajouté'} : ${nouveaux.map((a) => a.prenom).join(', ')}`;
+    void changer(actions, texte, { texte, ...(nouveaux.length === 1 && nouveaux[0] ? { corriger: nouveaux[0] } : { annuler: true }) });
+  };
+  /** Prénom écrit à la main : un nouvel enfant, ou la correction d'un enfant connu. */
+  const ecrirePrenom = (prenom: string, enfantId?: string) => {
+    if (!enfantId) { ajouter([{ type: 'ajouterEnfant', id: nouvelId(planning, prenom), prenom }]); return; }
+    const texte = `Prénom corrigé : ${prenom}`;
+    void changer([{ type: 'renommerEnfant', enfantId, prenom }], texte, { texte, annuler: true });
+  };
+
+  const corriger = ({ corriger: enfant }: Message) => {
+    setMessage(null);
+    if (enfant) dialogue.ecrirePrenom(enfant.prenom, enfant.id);
+  };
+
   const annuler = () => {
     const derniere = historique.at(-1);
     if (derniere) void garder({ ...etat, planning: derniere.avant, historique: historique.slice(0, -1) }, { texte: 'C’est annulé.' });
@@ -125,9 +145,8 @@ export function App({ initial }: { initial: Etat | null }) {
     if (phase.nom !== 'recap') return;
     dialogue.fermer();
     if (phase.actions.some((a) => a.type === 'annuler')) { annuler(); return; }
-    const nouveau: Planning = appliquerTout(planning, phase.actions);
     const resume = phase.lignes.map(ligneEnClair).join(' ; ');
-    const fait = await garder({ ...etat, planning: nouveau, historique: ajouterEtape(historique, { avant: planning, resume }) }, { texte: 'C’est noté.', annuler: true });
+    const fait = await changer(phase.actions, resume, { texte: 'C’est noté.', annuler: true });
     const date = premiereDate(phase.actions);
     const visible = date && (jour ? date === jour : vue === 'mois' ? date.slice(0, 7) === ancre.slice(0, 7) : lundiDe(date) === lundiDe(ancre));
     if (fait && date && !visible) montrer(date);
@@ -205,6 +224,7 @@ export function App({ initial }: { initial: Etat | null }) {
         {message && !occupe && tuto === null && (
           <div className="message" role="status">
             <span>{message.texte}</span>
+            {message.corriger && <button type="button" onClick={() => corriger(message)}>Corriger</button>}
             {message.annuler && <button type="button" onClick={annuler}>Annuler</button>}
           </div>
         )}
@@ -217,7 +237,7 @@ export function App({ initial }: { initial: Etat | null }) {
         )}
         <Panneau
           phase={dialogue.phase} prenoms={prenoms} preparation={preparation} modele={etape?.phrase} choisir={dialogue.choisir} valider={() => void valider()}
-          redire={dialogue.appuyer} fermer={dialogue.fermer} ecrire={dialogue.ecrire}
+          repeter={dialogue.repeter} corrigerPrenom={dialogue.corrigerPrenom} ecrirePrenom={ecrirePrenom} fermer={dialogue.fermer} ecrire={dialogue.ecrire}
         />
         <div className="commandes">
           <button type="button" className="onglet" onClick={() => (jour ? allerVue(vue) : allerVue(vue === 'mois' ? 'semaine' : 'mois'))}>
@@ -233,6 +253,7 @@ export function App({ initial }: { initial: Etat | null }) {
       {reglages && (
         <Reglages
           planning={planning} aujourdhui={aujourdhui} sauvegardeLe={etat.sauvegardeLe} protege={protege} fermer={() => setReglages(false)} revoirTuto={() => { setReglages(false); commencerTuto(); }}
+          ecrirePrenom={ecrirePrenom}
           sauvegarde={() => void plusTard(RAPPEL_SAUVEGARDE, true)}
           remplacer={(p, date) => {
             setReglages(false);

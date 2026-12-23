@@ -71,6 +71,14 @@ function couleurLibre(enfants: Enfant[]): number {
   return enfants.length % NOMBRE_COULEURS;
 }
 
+/** Un identifiant libre pour un nouvel enfant. Il ne change plus, même si le prénom est corrigé. */
+export function nouvelId(planning: Planning, prenom: string): string {
+  const base = `e-${prenom.normalize('NFD').toLowerCase().replace(/[^a-z]/g, '')}`;
+  let id = base;
+  for (let n = 2; planning.enfants.some((e) => e.id === id); n++) id = `${base}-${n}`;
+  return id;
+}
+
 /** Applique une action et rend un nouveau planning. « annuler » est traité avec l'historique. */
 export function appliquer(planning: Planning, action: Action): Planning {
   switch (action.type) {

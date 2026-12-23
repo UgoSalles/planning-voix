@@ -4,7 +4,7 @@
 import {
   JOURS, ajouterJours, dateEnClair, intervalle, jourSemaine, lundiDe, periodeEnClair, suite, type DateISO,
 } from '../planning/dates';
-import { appliquer, gardesDu, habituel, heureEnClair, memesPlages, plagesDu, plagesEnClair, ranger } from '../planning/planning';
+import { appliquer, gardesDu, habituel, heureEnClair, memesPlages, nouvelId, plagesDu, plagesEnClair, ranger } from '../planning/planning';
 import type { Action, Enfant, Plage, Planning } from '../planning/types';
 import { Demande, Echec, finDePeriode, lireReponseDate, placer, placerPeriode, prochainJour, type Repere } from './calendrier';
 import { enPrenom, lireCommande } from './commandes';
@@ -47,6 +47,7 @@ const uniques = <T,>(liste: T[]) => [...new Set(liste)];
 class Lecture {
   readonly notes: string[] = [];
   readonly actions: Action[] = [];
+  saisie?: Extract<Resultat, { type: 'ecrirePrenom' }>;
   readonly repere: Repere;
   planning: Planning;
   private readonly touches = new Set<string>();
@@ -76,9 +77,7 @@ class Lecture {
   private prenoms = (ids: string[]) => ids.map((id) => this.enfant(id).prenom).join(' et ');
 
   private creer(prenom: string): string {
-    const base = `e-${sansAccent(prenom).replace(/[^a-z]/g, '')}`;
-    let id = base;
-    for (let n = 2; this.planning.enfants.some((e) => e.id === id); n++) id = `${base}-${n}`;
+    const id = nouvelId(this.planning, prenom);
     this.faire({ type: 'ajouterEnfant', id, prenom });
     return id;
   }
@@ -122,6 +121,12 @@ class Lecture {
           this.faire({ type: 'renommerEnfant', enfantId, prenom: commande.nouveau });
           return;
         }
+        case 'reecrire': {
+          const enfant = this.planning.enfants.find((e) => e.prenom === commande.prenom) ?? this.planning.enfants.at(-1);
+          if (!enfant) throw new Echec('Il n’y a pas encore d’enfant dans la liste.');
+          this.saisie = { type: 'ecrirePrenom', prenom: enfant.prenom, enfantId: enfant.id };
+          return;
+        }
         case 'ajouterSansPrenom': {
           const prenom = this.demander({ cle: 'nouveau', texte: 'Comment s’appelle l’enfant ?', choix: [], libre: 'prenom' });
           this.creer(enPrenom(prenom));
@@ -129,9 +134,15 @@ class Lecture {
         }
         case 'ajouter': {
           const existant = this.planning.enfants.find((e) => sansAccent(e.prenom) === sansAccent(commande.prenom));
+          if (commande.aEcrire) {
+            this.saisie = { type: 'ecrirePrenom', prenom: commande.prenom, ...(existant && { enfantId: existant.id }) };
+            return;
+          }
           if (existant && !/\d/.test(commande.reste)) throw new Echec(`${existant.prenom} est déjà dans la liste.`);
           sujet = existant?.id ?? this.creer(commande.prenom);
-          if (commande.nomRetire) this.notes.push('Je garde seulement le prénom.');
+          for (const autre of commande.autres ?? []) {
+            if (!this.planning.enfants.some((e) => sansAccent(e.prenom) === sansAccent(autre))) this.creer(autre);
+          }
           reste = commande.reste;
           if (!/[\p{L}\d]/u.test(reste)) return;
         }
@@ -714,6 +725,7 @@ export function comprendre(entendu: string, contexte: Contexte, reponses: Repons
   const lecture = new Lecture(contexte, reponses);
   try {
     lecture.lire(texte);
+    if (lecture.saisie) return lecture.saisie;
     return { type: 'actions', actions: lecture.actions, notes: lecture.notes };
   } catch (e) {
     if (e instanceof Demande) return { type: 'question', question: e.question };

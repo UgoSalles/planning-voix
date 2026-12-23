@@ -21,10 +21,14 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 
 ## Voix
 - Un appui commence, un silence de 1,4 s ou un second appui termine. États : prêt (bleu), écoute (rouge), analyse (gris), erreur (cerclé de rouge), avec le texte dans le panneau. Un anneau jaune montre la préparation du moteur.
-- Rien n'est enregistré sans récapitulatif et **Valider**. Ensuite **Annuler** pendant 8 s, ou « annule la dernière modification » plus tard (20 dernières modifications).
+- **Faire seulement ce qui est demandé.** « Ajoute un enfant, Léo » : l'enfant est ajouté tout de suite, message « Enfant ajouté : Léo », et rien d'autre (ni question, ni horaire, ni validation).
+- « C'est mal écrit », « Léo avec un Y », « corrige le prénom de Léo » : le champ s'ouvre pour écrire le prénom. Aucune orthographe n'est devinée.
+- Le planning n'est jamais changé sans récapitulatif et **Valider**. Ensuite **Annuler** pendant 8 s, ou « annule la dernière modification » plus tard (20 dernières modifications).
+- **Répéter** est proposé à chaque fois : à côté de Valider, sous une question (on redit toute la phrase) et après une erreur.
 - Supprimer un enfant : bouton rouge, avec ce qui sera effacé.
 - Les heures s'affichent toujours en chiffres (7h30) et les prénoms comme ils sont enregistrés. Priorité d'ugo.
-- Champ texte de secours seulement si le micro ne marche pas.
+- Le planning se modifie à la voix. Champ texte de secours seulement si le micro ne marche pas.
+- **Prénoms : à la voix ou à la main.** « Corriger » dans le message qui suit l'ajout, « Corriger le prénom » dans un récapitulatif, et « Ajouter un enfant » ou « Corriger » dans « ⋯ ».
 
 ## Tuto
 - Proposé à la première ouverture tant qu'il n'y a pas d'enfant, puis par « ⋯ » > Refaire l'essai guidé.
@@ -42,7 +46,7 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 - Sur une période, un changement d'heures ne touche que les jours où l'enfant vient d'habitude.
 - « Ne vient pas le matin » garde l'après-midi à partir de 13h ; « pas l'après-midi » garde le matin jusqu'à 12h.
 - « Malade » est noté « absent », sans la raison (pas de donnée de santé).
-- Prénom inconnu : question. Un enfant n'est jamais créé sans validation.
+- Prénom inconnu : question. Un enfant n'est créé que sur un ordre clair (« ajoute… ») ou une réponse à cette question.
 - Mots non utilisés : montrés dans le récapitulatif.
 - Non géré, et dit clairement : une semaine sur deux, « sauf », les questions (« qui vient demain ? »).
 
@@ -60,6 +64,8 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 | 23/12/2026 | Réglages > Apps > Safari > Micro > Autoriser | Seul moyen d'éviter la demande à chaque ouverture (WebKit 327237) |
 | 23/12/2026 | Compréhension par règles, sans IA | Suffisante aux essais (voir CLAUDE.md) |
 | 23/12/2026 | Jusqu'à 7 enfants par jour, tableau aligné, petit micro, thème sombre | Demandes d'ugo |
+| 23/12/2026 | Ajouter un enfant ne demande plus de validation | Demande d'ugo : « juste tu exécutes ce qu'on te demande » |
+| 23/12/2026 | Un prénom peut être écrit à la main | Demande d'ugo ; remplace « pas de formulaire » du cahier des charges, pour les prénoms seulement |
 
 ## Hors périmètre (à proposer, jamais à ajouter sans accord)
 Salaire, contrat, partage avec les parents, notifications.
