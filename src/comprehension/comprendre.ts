@@ -1,0 +1,770 @@
+// Transforme une phrase en changements du planning. Fonction pure : même phrase, même planning, même résultat.
+// Quand il manque quelque chose, elle rend une question ; la réponse est ajoutée et la phrase relue en entier.
+
+import {
+  JOURS, ajouterJours, dateEnClair, intervalle, jourSemaine, lundiDe, periodeEnClair, suite, type DateISO,
+} from '../planning/dates';
+import { appliquer, gardesDu, habituel, heureEnClair, memesPlages, plagesDu, plagesEnClair, ranger } from '../planning/planning';
+import type { Action, Enfant, Plage, Planning } from '../planning/types';
+import { Demande, Echec, finDePeriode, lireReponseDate, placer, placerPeriode, prochainJour, type Repere } from './calendrier';
+import { enPrenom, lireCommande } from './commandes';
+import { decouper, prenomProche, type Heure, type Jeton, type RefDate, type Sens } from './jetons';
+import { mettreAuPropre, sansAccent } from './texte';
+import type { Choix, Contexte, Question, Reponses, Resultat } from './types';
+
+type HeureDite = { heure: Heure; sens?: Sens | undefined };
+type Proposition = {
+  enfants: string[];
+  tous: boolean;
+  dates: RefDate[];
+  periodes: { de: RefDate; a: RefDate }[];
+  semaine?: 'cette' | 'prochaine';
+  habitude?: number[] | null;
+  depuis?: RefDate | 'maintenant';
+  jusque?: RefDate;
+  plages: { debut: Heure; fin: Heure }[];
+  heures: HeureDite[];
+  ancienne?: Heure;
+  decalage?: { minutes: number | null; signe: 1 | -1; sens?: Sens | undefined };
+  absence?: { motif?: 'vacances' | undefined; definitif: boolean };
+  remplace: string[] | null;
+  aussi: boolean;
+  moments: ('matin' | 'apres-midi')[];
+  verbe: boolean;
+};
+
+const nouvelle = (): Proposition => ({
+  enfants: [], tous: false, dates: [], periodes: [], plages: [], heures: [], remplace: null, aussi: false, moments: [], verbe: false,
+});
+const aUnQuand = (p: Proposition) =>
+  p.dates.length > 0 || p.periodes.length > 0 || p.semaine !== undefined || p.habitude !== undefined || p.depuis !== undefined || p.jusque !== undefined;
+const aUnFait = (p: Proposition) =>
+  p.plages.length > 0 || p.heures.length > 0 || p.decalage !== undefined || p.absence !== undefined || p.remplace !== null;
+
+const LONGUES = /^(?:matin|soir)$/;
+const uniques = <T,>(liste: T[]) => [...new Set(liste)];
+
+class Lecture {
+  readonly notes: string[] = [];
+  readonly actions: Action[] = [];
+  readonly repere: Repere;
+  planning: Planning;
+  private readonly touches = new Set<string>();
+
+  constructor(private readonly contexte: Contexte, private readonly reponses: Reponses) {
+    this.planning = contexte.planning;
+    this.repere = { aujourdhui: contexte.aujourdhui, reponses, notes: this.notes };
+  }
+
+  private demander(question: Question): string {
+    const reponse = this.reponses[question.cle];
+    if (reponse === undefined) throw new Demande(question);
+    return reponse;
+  }
+
+  private faire(action: Action) {
+    this.planning = appliquer(this.planning, action);
+    const derniere = this.actions.at(-1);
+    if (
+      action.type === 'changerJours' && derniere?.type === 'changerJours' && derniere.enfantId === action.enfantId
+      && derniere.motif === action.motif && memesPlages(derniere.plages, action.plages)
+    ) derniere.dates = uniques([...derniere.dates, ...action.dates]).sort();
+    else this.actions.push(action);
+  }
+
+  private enfant = (id: string) => this.planning.enfants.find((e) => e.id === id) as Enfant;
+  private prenoms = (ids: string[]) => ids.map((id) => this.enfant(id).prenom).join(' et ');
+
+  private creer(prenom: string): string {
+    const base = `e-${sansAccent(prenom).replace(/[^a-z]/g, '')}`;
+    let id = base;
+    for (let n = 2; this.planning.enfants.some((e) => e.id === id); n++) id = `${base}-${n}`;
+    this.faire({ type: 'ajouterEnfant', id, prenom });
+    return id;
+  }
+
+  /** L'enfant désigné par un mot : connu, à confirmer, ou à ajouter. */
+  private designer(mot: string, ajoutPossible = true): string {
+    const { enfants } = this.planning;
+    const connu = enfants.find((e) => sansAccent(e.prenom) === sansAccent(mot));
+    if (connu) return connu.id;
+    const prenom = enPrenom(mot);
+    const proche = prenomProche(mot, enfants);
+    const ajouter: Choix[] = ajoutPossible ? [{ valeur: 'ajouter', libelle: `Ajouter ${prenom}` }] : [];
+    const liste = (proche ? [proche] : enfants.slice(0, 6)).map((e) => ({ valeur: e.id, libelle: e.prenom }));
+    if (!liste.length && !ajouter.length) throw new Echec(`Je ne connais pas ${prenom}.`);
+    const reponse = this.demander({
+      cle: `prenom:${sansAccent(mot)}`,
+      texte: proche ? `J’ai entendu « ${prenom} ». C’est ${proche.prenom} ?` : `Je ne connais pas ${prenom}. Qui est-ce ?`,
+      choix: proche ? [...liste, ...ajouter] : [...ajouter, ...liste],
+    });
+    if (reponse === 'ajouter') return this.creer(prenom);
+    if (enfants.some((e) => e.id === reponse)) return reponse;
+    throw new Echec(`Je ne connais pas ${prenom}.`);
+  }
+
+  lire(texte: string) {
+    const commande = lireCommande(texte, this.planning.enfants);
+    let reste = texte;
+    let sujet: string | undefined;
+    if (commande) {
+      switch (commande.type) {
+        case 'annuler':
+          this.actions.push({ type: 'annuler' });
+          return;
+        case 'supprimer':
+          this.faire({ type: 'supprimerEnfant', enfantId: this.designer(commande.prenom, false) });
+          return;
+        case 'ecrire': {
+          const enfantId = this.designer(commande.prenom, false);
+          if (this.enfant(enfantId).prenom === commande.nouveau) throw new Echec(`${commande.nouveau} est déjà écrit comme ça.`);
+          if (this.planning.enfants.some((e) => e.id !== enfantId && e.prenom === commande.nouveau)) throw new Echec(`Il y a déjà un enfant qui s’appelle ${commande.nouveau}.`);
+          this.faire({ type: 'renommerEnfant', enfantId, prenom: commande.nouveau });
+          return;
+        }
+        case 'ajouterSansPrenom': {
+          const prenom = this.demander({ cle: 'nouveau', texte: 'Comment s’appelle l’enfant ?', choix: [], libre: 'prenom' });
+          this.creer(enPrenom(prenom));
+          return;
+        }
+        case 'ajouter': {
+          const existant = this.planning.enfants.find((e) => sansAccent(e.prenom) === sansAccent(commande.prenom));
+          if (existant && !/\d/.test(commande.reste)) throw new Echec(`${existant.prenom} est déjà dans la liste.`);
+          sujet = existant?.id ?? this.creer(commande.prenom);
+          if (commande.nomRetire) this.notes.push('Je garde seulement le prénom.');
+          reste = commande.reste;
+          if (!/[\p{L}\d]/u.test(reste)) return;
+        }
+      }
+    }
+    const propositions = this.regrouper(this.identifier(decouper(reste, this.planning.enfants), sujet), sujet);
+    if (!propositions.length) {
+      if (this.actions.length) return;
+      throw new Echec('Je n’ai pas compris.');
+    }
+    for (const [i, p] of propositions.entries()) this.appliquer(p, i);
+  }
+
+  /** Remplace les mots inconnus par des enfants, ou les signale comme non pris en compte. */
+  private identifier(jetons: Jeton[], sujet?: string): Jeton[] {
+    const utiles = jetons.filter((j) => j.t !== 'separateur');
+    const impossible = jetons.find((j) => j.t === 'impossible');
+    if (impossible?.t === 'impossible') throw new Echec(impossible.texte);
+    const unConnu = sujet !== undefined || jetons.some((j) => j.t === 'enfant' || j.t === 'tous');
+    if (!utiles.some((j) => j.t !== 'mot') && !this.actions.length) throw new Echec('Je n’ai pas compris.');
+
+    const ignores: string[] = [];
+    const resultat = jetons.flatMap((j, i): Jeton[] => {
+      if (j.t !== 'mot') return [j];
+      const avant = jetons[i - 1];
+      const apres = jetons[i + 1];
+      const majuscule = /^\p{Lu}/u.test(j.mot);
+      const nomDeFamille = avant?.t === 'enfant' && majuscule && !j.proche;
+      const sujetProbable = apres !== undefined && (apres.t === 'verbe' || apres.t === 'absence' || apres.t === 'plage' || apres.t === 'heure' || apres.t === 'place');
+      const complement = avant !== undefined && ((avant.t === 'verbe' && avant.sens === undefined) || avant.t === 'place' || avant.t === 'retrait');
+      const premier = !unConnu && !jetons.slice(0, i).some((x) => x.t === 'mot');
+      const lettres = j.mot.length > 1 && !/\d/.test(j.mot);
+      if (lettres && !nomDeFamille && (majuscule && i > 0 || j.proche && (sujetProbable || complement || !unConnu) || !unConnu && (sujetProbable || complement || premier && majuscule))) {
+        return [{ t: 'enfant', id: this.designer(j.mot) }];
+      }
+      if (lettres || /\d/.test(j.mot)) ignores.push(j.mot);
+      return [];
+    });
+    if (ignores.length) this.notes.push(`Je n’ai pas tenu compte de : ${ignores.map((m) => `« ${m} »`).join(', ')}.`);
+    return resultat;
+  }
+
+  /** Découpe la phrase en faits : un ou plusieurs enfants, quand, et ce qui change. */
+  private regrouper(jetons: Jeton[], sujet?: string): Proposition[] {
+    const liste: Proposition[] = [];
+    let p = nouvelle();
+    if (sujet) p.enfants.push(sujet);
+    let sens: Sens | undefined;
+    let correction = false;
+    let retrait = false;
+    const fermer = () => { liste.push(p); p = nouvelle(); sens = undefined; };
+    /** Un nouveau « quand » après un fait déjà daté : même enfant, autre fait. */
+    const nouveauQuand = () => {
+      if (!aUnQuand(p) || !aUnFait(p)) return;
+      const { enfants, tous } = p;
+      fermer();
+      p.enfants = [...enfants];
+      p.tous = tous;
+    };
+
+    for (const [i, j] of jetons.entries()) {
+      const corrige = correction;
+      if (j.t !== 'separateur') correction = false;
+      switch (j.t) {
+        case 'enfant':
+        case 'tous': {
+          const id = j.t === 'enfant' ? j.id : undefined;
+          if (id && p.remplace && !p.remplace.length) { p.remplace.push(id); break; }
+          if (id && corrige && p.enfants.length) { p.enfants[p.enfants.length - 1] = id; break; }
+          if (aUnFait(p) && !(p.remplace && !p.enfants.length) && (p.enfants.length || p.tous)) {
+            // « Léo part à 16h, demain Emma ne vient pas » : la date juste avant Emma est à elle.
+            const juste = jetons[i - 1];
+            const deplacee = juste?.t === 'date' ? p.dates.pop() : undefined;
+            fermer();
+            if (deplacee) p.dates.push(deplacee);
+          }
+          if (!id) p.tous = true;
+          else if (!p.enfants.includes(id)) p.enfants.push(id);
+          break;
+        }
+        case 'date':
+          if (corrige && p.dates.length) { p.dates[p.dates.length - 1] = j.ref; break; }
+          if (p.habitude && j.ref.jour && !j.ref.numero && !aUnFait(p)) { p.habitude.push(j.ref.jour); break; }
+          nouveauQuand();
+          p.dates.push(j.ref);
+          break;
+        case 'periode':
+          if (!corrige) nouveauQuand();
+          else p.periodes.pop();
+          p.periodes.push({ de: j.de, a: j.a });
+          break;
+        case 'semaine':
+          if (p.dates.length || p.periodes.length) p.semaine = j.quand;
+          else { nouveauQuand(); p.semaine = j.quand; }
+          break;
+        case 'habitude':
+          if (p.habitude === undefined || !j.jours) { if (p.habitude === undefined) p.habitude = j.jours; }
+          else if (!aUnFait(p)) p.habitude = [...(p.habitude ?? []), ...j.jours];
+          else { nouveauQuand(); p.habitude = j.jours; }
+          break;
+        case 'depuis': p.depuis = j.ref ?? 'maintenant'; break;
+        case 'jusque': p.jusque = j.ref; break;
+        case 'plage':
+          if (corrige) p.plages.pop();
+          p.plages.push({ debut: j.debut, fin: j.fin });
+          break;
+        case 'heure': {
+          const derniere = p.plages.at(-1);
+          if (corrige && p.heures.length) p.heures[p.heures.length - 1] = { heure: j.heure, sens: j.sens ?? p.heures.at(-1)?.sens };
+          else if (corrige && derniere) derniere.fin = j.heure;
+          else p.heures.push({ heure: j.heure, sens: j.sens ?? sens });
+          break;
+        }
+        case 'ancienne': p.ancienne = j.heure; break;
+        case 'decalage': p.decalage = { minutes: j.minutes, signe: j.signe, sens: j.sens ?? sens }; break;
+        case 'verbe': sens = j.sens; p.verbe = true; break;
+        case 'absence':
+          p.absence = { motif: j.motif ?? p.absence?.motif, definitif: j.definitif ?? p.absence?.definitif ?? false };
+          break;
+        case 'retrait': retrait = true; break;
+        case 'place': p.remplace ??= []; break;
+        case 'aussi': p.aussi = true; break;
+        case 'moment': p.moments.push(j.moment); break;
+        case 'correction': correction = true; break;
+        case 'separateur': break;
+        case 'mot':
+        case 'impossible': break;
+      }
+    }
+    liste.push(p);
+
+    const faits = liste.filter((x) => x.enfants.length || x.tous || aUnQuand(x) || aUnFait(x) || x.verbe);
+    if (retrait) for (const x of faits) if (!x.absence) { x.absence = { definitif: false }; }
+
+    // Ce qui n'est pas redit vient du fait précédent ; une date dite à la fin vaut aussi pour le début.
+    faits.forEach((x, i) => {
+      const avant = faits[i - 1];
+      if (!avant) return;
+      if (!x.enfants.length && !x.tous) { x.enfants = avant.enfants; x.tous = avant.tous; }
+      if (!aUnQuand(x)) copierQuand(avant, x);
+      else {
+        if (avant.habitude !== undefined && x.dates.length && x.dates.every((d) => d.jour && !d.numero && !d.semaine)) {
+          x.habitude = x.dates.map((d) => d.jour as number);
+          x.dates = [];
+        }
+        if (avant.depuis && !x.depuis && x.habitude !== undefined) x.depuis = avant.depuis;
+        if (avant.semaine && !x.semaine && x.dates.every((d) => d.jour && !d.numero)) x.semaine = avant.semaine;
+      }
+      if (!aUnFait(x) && !x.moments.length && (!x.verbe || x.aussi)) {
+        x.plages = avant.plages; x.heures = avant.heures; x.aussi = false; x.remplace = avant.remplace;
+        if (avant.decalage) x.decalage = avant.decalage;
+        if (avant.absence) x.absence = avant.absence;
+      }
+    });
+    for (let i = faits.length - 2; i >= 0; i--) {
+      const x = faits[i] as Proposition;
+      const apres = faits[i + 1] as Proposition;
+      if (!aUnQuand(x)) copierQuand(apres, x);
+      if (!x.enfants.length && !x.tous && aUnFait(x)) { x.enfants = apres.enfants; x.tous = apres.tous; }
+    }
+    return faits;
+  }
+
+  // ————— Quand —————
+
+  /** Les dates visées, ou les jours habituels à changer. */
+  private quand(p: Proposition, i: number): { dates: DateISO[]; large: boolean } | { jours: number[] | null; depuis: DateISO } {
+    const { aujourdhui } = this.contexte;
+    if (p.semaine) {
+      for (const d of [...p.dates, ...p.periodes.flatMap((x) => [x.de, x.a])]) if (d.jour && !d.numero) d.semaine ??= p.semaine;
+    }
+    const joursSeuls = p.dates.length > 0 && p.dates.every((d) => d.jour && !d.numero && !d.semaine && !d.prochain);
+    const joursDits = () => uniques(p.dates.map((d) => d.jour).filter((j): j is number => j !== undefined));
+    const semaineType = p.periodes.length === 1 && p.periodes.every(({ de, a }) =>
+      de.jour && !de.numero && !de.semaine && !de.prochain && a.jour && !a.numero && !a.semaine);
+    const joursPeriode = () => p.periodes.flatMap(({ de, a }) => {
+      const debut = de.jour as number;
+      return suite('2024-01-01', ((a.jour as number) - debut + 7) % 7 + 1).map((_, k) => ((debut - 1 + k) % 7) + 1);
+    });
+
+    if (p.habitude !== undefined || (p.depuis && !p.jusque)) {
+      if (p.absence?.motif && p.habitude === undefined && p.depuis) {
+        const debut = p.depuis === 'maintenant' ? aujourdhui : placer(p.depuis, this.repere);
+        const fin = lireReponseDate(this.demander({ cle: `retour:${i}`, texte: 'Jusqu’à quel jour ?', choix: [], libre: 'jour' }), this.repere);
+        return { dates: intervalle(debut, fin), large: true };
+      }
+      const depuis = p.depuis && p.depuis !== 'maintenant' ? placer(p.depuis, this.repere) : aujourdhui;
+      const jours = p.habitude ?? (semaineType ? joursPeriode() : joursSeuls ? joursDits() : null);
+      return { jours: jours ? uniques(jours).sort() : null, depuis };
+    }
+    if (p.jusque) {
+      const debut = p.depuis && p.depuis !== 'maintenant' ? placer(p.depuis, this.repere)
+        : p.dates[0] ? placer(p.dates[0], this.repere) : aujourdhui;
+      return { dates: intervalle(debut, finDePeriode(debut, p.jusque, this.repere)), large: true };
+    }
+
+    // « le lundi », « du lundi au vendredi » : une fois, ou toutes les semaines ?
+    const definitif = p.absence?.definitif === true;
+    if ((joursSeuls && (definitif || p.dates.every((d) => d.article) && !p.heures.length && !p.decalage && !p.remplace)) || (semaineType && !p.absence)) {
+      const jours = semaineType ? joursPeriode() : joursDits();
+      const dates = semaineType
+        ? placerPeriode((p.periodes[0] as { de: RefDate }).de, (p.periodes[0] as { a: RefDate }).a, this.repere)
+        : jours.map((j) => prochainJour(j, aujourdhui));
+      const reponse = this.demander({
+        cle: `regulier:${i}`,
+        texte: 'Toutes les semaines, ou une seule fois ?',
+        choix: [
+          { valeur: 'toujours', libelle: semaineType ? 'Toutes les semaines' : `Tous les ${jours.map((j) => `${JOURS[j - 1]}s`).join(' et ')}` },
+          { valeur: 'une-fois', libelle: semaineType
+            ? periodeEnClair(dates[0] as DateISO, dates.at(-1) as DateISO, aujourdhui)
+            : `Seulement ${dates.map((d) => dateEnClair(d, aujourdhui)).join(' et ')}` },
+        ],
+      });
+      return reponse === 'toujours' ? { jours: jours.sort(), depuis: aujourdhui } : { dates, large: false };
+    }
+    const dates = [
+      ...p.dates.map((d) => placer(d, this.repere)),
+      ...p.periodes.flatMap(({ de, a }) => placerPeriode(de, a, this.repere)),
+    ];
+    if (dates.length) return { dates: uniques(dates).sort(), large: p.periodes.length > 0 };
+    if (p.semaine) {
+      const lundi = ajouterJours(lundiDe(aujourdhui), p.semaine === 'prochaine' ? 7 : 0);
+      return { dates: suite(lundi, 7).filter((d) => d >= aujourdhui), large: true };
+    }
+    if (definitif && !p.tous) {
+      const qui = this.prenoms(p.enfants);
+      const reponse = this.demander({
+        cle: `plus:${i}`,
+        texte: `${qui} ne vient plus du tout ?`,
+        choix: [{ valeur: 'toujours', libelle: 'Plus du tout, à partir d’aujourd’hui' }, { valeur: 'une-fois', libelle: 'Seulement un jour' }],
+      });
+      if (reponse === 'toujours') return { jours: null, depuis: aujourdhui };
+    }
+    if (this.contexte.jourOuvert) return { dates: [this.contexte.jourOuvert], large: false };
+    const reponse = this.demander({
+      cle: 'jour',
+      texte: 'Quel jour ?',
+      choix: [
+        { valeur: aujourdhui, libelle: 'Aujourd’hui' },
+        { valeur: ajouterJours(aujourdhui, 1), libelle: 'Demain' },
+      ],
+      libre: 'jour',
+    });
+    return { dates: [lireReponseDate(reponse, this.repere)], large: false };
+  }
+
+  // ————— Heures —————
+
+  private verifier(minutes: number) {
+    if (minutes > 24 * 60 || minutes % 60 > 59) throw new Echec('Je n’ai pas compris l’heure.');
+    return minutes;
+  }
+
+  private noter12(dit: number, compris: number) {
+    if (dit !== compris) this.noter(`J’ai compris ${heureEnClair(compris)} pour « ${heureEnClair(dit)} ».`);
+    return compris;
+  }
+  private noter(note: string) { if (!this.notes.includes(note)) this.notes.push(note); }
+
+  /** « il part à 5 heures » : 17h, d'après le sens et l'horaire habituel. */
+  private situer({ minutes, moment }: Heure, sens: Sens, base: Plage[], apres?: number): number {
+    this.verifier(minutes);
+    if (moment === 'matin' || minutes >= 12 * 60) return minutes;
+    if (moment === 'soir') return minutes + 720;
+    if (minutes >= 10 * 60) return minutes;
+    if (apres !== undefined) return this.noter12(minutes, minutes <= apres ? minutes + 720 : minutes);
+    if (minutes < 6 * 60) return this.noter12(minutes, minutes + 720);
+    const reperes = base.map((b) => (sens === 'arrivee' ? b.debut : b.fin));
+    const ecart = (m: number) => Math.min(...reperes.map((x) => Math.abs(x - m)));
+    if (reperes.length) return this.noter12(minutes, ecart(minutes + 720) < ecart(minutes) ? minutes + 720 : minutes);
+    return this.noter12(minutes, sens === 'depart' && minutes < 7 * 60 ? minutes + 720 : minutes);
+  }
+
+  private situerPlage(debut: Heure, fin: Heure): Plage {
+    const d = this.situer(debut, 'arrivee', []);
+    const f = this.situer(fin, 'depart', [], d);
+    if (f <= d) throw new Echec(`Le départ (${heureEnClair(f)}) est avant l’arrivée (${heureEnClair(d)}).`);
+    return { debut: d, fin: f };
+  }
+
+  private lireHeure(reponse: string, sens: Sens, apres?: number): number {
+    const j = decouper(mettreAuPropre(reponse), []).find((x) => x.t === 'heure');
+    if (j?.t !== 'heure') throw new Echec('Je n’ai pas compris l’heure.');
+    return this.situer(j.heure, sens, [], apres);
+  }
+
+  private horairesConnus(enfantId: string): Plage[][] {
+    const vues = new Map<string, Plage[]>();
+    for (const h of this.planning.habitudes) if (h.enfantId === enfantId && h.plages.length) vues.set(plagesEnClair(h.plages), h.plages);
+    return [...vues.values()].slice(0, 3);
+  }
+
+  private demanderFin(enfantId: string, debut: number, i: number): number {
+    const connues = this.horairesConnus(enfantId).flatMap((h) => h.map((p) => p.fin)).filter((f) => f > debut);
+    const choix = uniques([...connues, ...[17 * 60, 17 * 60 + 30, 18 * 60].filter((f) => f > debut)]).slice(0, 3).sort((a, b) => a - b);
+    return this.lireHeure(this.demander({
+      cle: `fin:${i}:${enfantId}`,
+      texte: `${this.enfant(enfantId).prenom} arrive à ${heureEnClair(debut)}. Jusqu’à quelle heure ?`,
+      choix: choix.map((m) => ({ valeur: heureEnClair(m), libelle: heureEnClair(m) })),
+      libre: 'heure',
+    }), 'depart', debut);
+  }
+
+  private demanderDebut(enfantId: string, fin: number, i: number): number {
+    const connues = this.horairesConnus(enfantId).flatMap((h) => h.map((p) => p.debut)).filter((d) => d < fin);
+    const choix = uniques([...connues, ...[8 * 60, 8 * 60 + 30, 9 * 60].filter((d) => d < fin)]).slice(0, 3).sort((a, b) => a - b);
+    return this.lireHeure(this.demander({
+      cle: `debut:${i}:${enfantId}`,
+      texte: `${this.enfant(enfantId).prenom} part à ${heureEnClair(fin)}. À quelle heure arrive-t-il ce jour-là ?`.replace('arrive-t-il ce jour-là', 'est l’arrivée'),
+      choix: choix.map((m) => ({ valeur: heureEnClair(m), libelle: heureEnClair(m) })),
+      libre: 'heure',
+    }), 'arrivee');
+  }
+
+  private demanderHoraire(enfantId: string, i: number, quand: string): Plage[] {
+    const connus = this.horairesConnus(enfantId);
+    const reponse = this.demander({
+      cle: `horaire:${i}:${enfantId}`,
+      texte: `De quelle heure à quelle heure pour ${this.enfant(enfantId).prenom}${quand} ?`,
+      choix: connus.map((h) => ({ valeur: h.map((p) => `de ${heureEnClair(p.debut)} à ${heureEnClair(p.fin)}`).join(' et '), libelle: plagesEnClair(h) })),
+      libre: 'plage',
+    });
+    const jetons = decouper(mettreAuPropre(reponse), []);
+    const plages = jetons.flatMap((j) => (j.t === 'plage' ? [this.situerPlage(j.debut, j.fin)] : []));
+    if (plages.length) return ranger(plages);
+    const [a, b] = jetons.flatMap((j) => (j.t === 'heure' ? [j.heure] : []));
+    if (a && b) return [this.situerPlage(a, b)];
+    if (a) {
+      const debut = this.situer(a, 'arrivee', []);
+      return [{ debut, fin: this.demanderFin(enfantId, debut, i) }];
+    }
+    throw new Echec('Je n’ai pas compris les heures.');
+  }
+
+  /** Les passages après le changement, à partir de ceux qui étaient prévus. */
+  private calculer(p: Proposition, enfantId: string, base: Plage[], i: number, quand: string): Plage[] {
+    const partie = (moment: 'matin' | 'apres-midi') => base.flatMap((b) => {
+      const debut = moment === 'matin' ? b.debut : Math.max(b.debut, 13 * 60);
+      const fin = moment === 'matin' ? Math.min(b.fin, 12 * 60) : b.fin;
+      return debut < fin ? [{ debut, fin }] : [];
+    });
+    const [moment] = uniques(p.moments).length === 1 ? p.moments : [];
+
+    if (p.absence && !p.heures.length) {
+      if (p.plages.length) {
+        const [trou] = p.plages.map((x) => this.situerPlage(x.debut, x.fin));
+        if (trou) return base.flatMap((b) => [{ debut: b.debut, fin: Math.min(b.fin, trou.debut) }, { debut: Math.max(b.debut, trou.fin), fin: b.fin }]).filter((b) => b.debut < b.fin);
+      }
+      return moment && !p.absence.motif ? partie(moment === 'matin' ? 'apres-midi' : 'matin') : [];
+    }
+    if (p.plages.length) {
+      const dites = p.plages.map((x) => this.situerPlage(x.debut, x.fin));
+      // « de 8h à 12h et revient à 14h » : le second passage finit comme d'habitude.
+      const retour = p.heures.find((h) => h.sens !== 'depart');
+      if (retour && p.aussi) {
+        const debut = this.situer(retour.heure, 'arrivee', []);
+        dites.push({ debut, fin: base.findLast((b) => b.fin > debut)?.fin ?? this.demanderFin(enfantId, debut, i) });
+      }
+      return ranger(p.aussi && !retour ? [...base, ...dites] : dites);
+    }
+    if (p.decalage) {
+      const sens = p.decalage.sens ?? 'arrivee';
+      const cible = sens === 'arrivee' ? base[0] : base.at(-1);
+      if (!cible) return this.demanderHoraire(enfantId, i, quand);
+      const actuel = sens === 'arrivee' ? cible.debut : cible.fin;
+      let nouveau: number;
+      if (p.heures[0]) nouveau = this.situer(p.heures[0].heure, sens, base);
+      else if (p.decalage.minutes === null) {
+        nouveau = this.lireHeure(this.demander({
+          cle: `heure:${i}:${enfantId}`,
+          texte: `${this.enfant(enfantId).prenom} ${sens === 'arrivee' ? 'arrive' : 'part'} à quelle heure ? D’habitude, c’est ${heureEnClair(actuel)}.`,
+          choix: [15, 30, 60].map((m) => heureEnClair(actuel + m * (p.decalage?.signe ?? 1))).map((h) => ({ valeur: h, libelle: h })),
+          libre: 'heure',
+        }), sens, sens === 'depart' ? cible.debut : undefined);
+      } else nouveau = actuel + p.decalage.minutes * p.decalage.signe;
+      return this.deplacer(base, cible, sens, nouveau, enfantId, i);
+    }
+    if (p.heures.length) return this.poserHeures(p, enfantId, base, i, moment);
+    if (moment && base.length) {
+      const morceau = partie(moment);
+      if (morceau.length) return morceau;
+    }
+    return base.length && !p.aussi ? base : this.demanderHoraire(enfantId, i, quand);
+  }
+
+  private poserHeures(p: Proposition, enfantId: string, base: Plage[], i: number, moment?: 'matin' | 'apres-midi'): Plage[] {
+    const preciser = (h: Heure): Heure => (moment === 'apres-midi' && !h.moment && h.minutes < 9 * 60 ? { ...h, moment: 'soir' } : h);
+    // Sans verbe clair : la première heure est l'arrivée, la seconde le départ, sauf si « au lieu de » désigne le départ.
+    const { ancienne } = p;
+    const heures = p.heures.map((h, k) => {
+      let sens = h.sens;
+      if (!sens && ancienne && base.some((b) => b.fin === ancienne.minutes || b.fin === ancienne.minutes + 720)) sens = 'depart';
+      return { heure: preciser(h.heure), sens: sens ?? (k % 2 ? 'depart' as const : 'arrivee' as const) };
+    });
+    if (heures.length === 2 && heures[0]?.sens === heures[1]?.sens) {
+      const [a, b] = heures as [HeureDite, HeureDite];
+      if (a.heure.minutes !== b.heure.minutes) { a.sens = 'arrivee'; b.sens = 'depart'; }
+    }
+    if (heures.length === 1) {
+      const [h] = heures as [{ heure: Heure; sens: Sens }];
+      const m = this.situer(h.heure, h.sens, base);
+      if (p.aussi || !base.length) {
+        const passage = h.sens === 'arrivee' ? { debut: m, fin: this.demanderFin(enfantId, m, i) } : { debut: this.demanderDebut(enfantId, m, i), fin: m };
+        return ranger([...base, passage]);
+      }
+      const repere = ancienne ? this.situer(ancienne, h.sens, base) : m;
+      const ecart = (b: Plage) => Math.abs((h.sens === 'arrivee' ? b.debut : b.fin) - repere);
+      const cible = [...base].sort((a, b) => ecart(a) - ecart(b))[0] as Plage;
+      const actuel = h.sens === 'arrivee' ? cible.debut : cible.fin;
+      if (ancienne && actuel !== repere) this.noter(`C’était ${heureEnClair(actuel)}, pas ${heureEnClair(repere)}.`);
+      return this.deplacer(base, cible, h.sens, m, enfantId, i);
+    }
+    const passages: Plage[] = [];
+    let ouvert: number | undefined;
+    for (const h of heures) {
+      if (h.sens === 'arrivee') {
+        ouvert = this.situer(h.heure, 'arrivee', passages.length ? [] : base);
+        const precedente = passages.at(-1);
+        if (precedente && ouvert < precedente.fin && ouvert < 720) ouvert += 720;
+      } else {
+        const debut: number = ouvert ?? base[0]?.debut ?? this.demanderDebut(enfantId, h.heure.minutes, i);
+        const fin = this.situer(h.heure, 'depart', base, debut);
+        if (fin <= debut) throw new Echec(`Le départ (${heureEnClair(fin)}) est avant l’arrivée (${heureEnClair(debut)}).`);
+        passages.push({ debut, fin });
+        ouvert = undefined;
+      }
+    }
+    if (ouvert !== undefined) {
+      const debut = ouvert;
+      passages.push({ debut, fin: base.findLast((b) => b.fin > debut)?.fin ?? this.demanderFin(enfantId, debut, i) });
+    }
+    return ranger(passages);
+  }
+
+  private deplacer(base: Plage[], cible: Plage, sens: Sens, m: number, enfantId: string, i: number): Plage[] {
+    let change: Plage = sens === 'arrivee' ? { ...cible, debut: m } : { ...cible, fin: m };
+    if (change.debut >= change.fin) {
+      if (sens === 'depart') throw new Echec(`${this.enfant(enfantId).prenom} arrive à ${heureEnClair(cible.debut)} : le départ ne peut pas être à ${heureEnClair(m)}.`);
+      change = { debut: m, fin: this.demanderFin(enfantId, m, i) };
+    }
+    return ranger(base.map((b) => (b === cible ? change : b)));
+  }
+
+  // ————— Changements —————
+
+  private appliquer(p: Proposition, i: number) {
+    if (!p.enfants.length && !p.tous) {
+      if (!aUnFait(p) && !p.verbe) throw new Echec('Je n’ai pas compris ce qui change.');
+      const { enfants } = this.planning;
+      if (!enfants.length) throw new Echec('Il n’y a pas encore d’enfant. Dis par exemple : « Ajoute un enfant, Léo ».');
+      const reponse = this.demander({ cle: `qui:${i}`, texte: 'Pour quel enfant ?', choix: enfants.map((e) => ({ valeur: e.id, libelle: e.prenom })) });
+      p.enfants = [reponse];
+    }
+    if (!aUnFait(p) && !p.verbe && !p.moments.length) {
+      throw new Echec(`Je n’ai pas compris ce qui change pour ${p.tous ? 'les enfants' : this.prenoms(p.enfants)}.`);
+    }
+    if (p.absence && p.heures.length && p.heures.length < 2 && !p.verbe) {
+      throw new Echec('Dis-moi la nouvelle heure, par exemple : « Léo arrive à 9h ».');
+    }
+    if (p.absence?.motif && (p.heures.length || p.plages.length)) throw new Echec('J’ai entendu des vacances et des heures. Dis-le en deux phrases.');
+    const quand = this.quand(p, i);
+    if ('jours' in quand) this.changerHabitude(p, i, quand.jours, quand.depuis);
+    else if (p.remplace) this.remplacer(p, i, quand.dates);
+    else this.changerDates(p, i, quand.dates, quand.large);
+  }
+
+  private changerHabitude(p: Proposition, i: number, joursDits: number[] | null, depuis: DateISO) {
+    if (p.remplace) throw new Echec('Un remplacement se fait pour un jour précis, pas toutes les semaines.');
+    const ids = p.tous ? this.planning.enfants.map((e) => e.id) : p.enfants;
+    for (const enfantId of ids) {
+      const habituels = [1, 2, 3, 4, 5, 6, 7].filter((j) => habituel(this.planning, enfantId, prochainJour(j, depuis)).length);
+      let jours = joursDits ?? habituels;
+      if (!jours.length) {
+        if (p.absence) throw new Echec(`${this.enfant(enfantId).prenom} n’a pas d’horaire habituel.`);
+        const reponse = this.demander({
+          cle: `jours:${i}`, texte: `Quels jours vient ${this.enfant(enfantId).prenom} ?`,
+          choix: [{ valeur: 'du lundi au vendredi', libelle: 'Du lundi au vendredi' }], libre: 'jours',
+        });
+        jours = lireJours(reponse);
+        if (!jours.length) throw new Echec('Je n’ai pas compris les jours.');
+      }
+      const groupes: { plages: Plage[]; jours: number[] }[] = [];
+      for (const jour of jours) {
+        const cle = `h:${enfantId}:${jour}`;
+        const base = habituel(this.planning, enfantId, prochainJour(jour, depuis));
+        const plages = this.calculer(this.touches.has(cle) && p.plages.length ? { ...p, aussi: true } : p, enfantId, base, i, '');
+        this.touches.add(cle);
+        const groupe = groupes.find((g) => memesPlages(g.plages, plages));
+        if (groupe) groupe.jours.push(jour);
+        else groupes.push({ plages, jours: [jour] });
+      }
+      for (const g of groupes) this.faire({ type: 'changerHabitude', enfantId, jours: g.jours, depuis, plages: g.plages });
+    }
+  }
+
+  private changerDates(p: Proposition, i: number, dates: DateISO[], large: boolean) {
+    const { planning } = this;
+    const prevu = (id: string, d: DateISO) => {
+      const jour = plagesDu(planning, id, d);
+      return jour.length ? jour : habituel(planning, id, d);
+    };
+    const ids = p.tous
+      ? planning.enfants.map((e) => e.id).filter((id) => dates.some((d) => gardesDu(planning, d).some((g) => g.enfant.id === id)))
+      : p.enfants;
+    if (!ids.length) throw new Echec(dates.length === 1 ? `Personne n’est prévu ${dateEnClair(dates[0] as DateISO, this.contexte.aujourdhui)}.` : 'Personne n’est prévu sur ces dates.');
+
+    for (const enfantId of ids) {
+      let visees = dates;
+      const absent = p.absence && !p.heures.length;
+      if (p.tous && !(absent && large)) visees = dates.filter((d) => plagesDu(planning, enfantId, d).length);
+      else if (!p.tous && large && !absent) {
+        // Sur une période, seuls ses jours de garde changent ; sinon du lundi au vendredi.
+        const siens = dates.filter((d) => prevu(enfantId, d).length);
+        visees = siens.length ? siens : dates.filter((d) => jourSemaine(d) <= 5);
+      }
+      const groupes: { plages: Plage[]; dates: DateISO[] }[] = [];
+      for (const date of visees) {
+        const cle = `${enfantId}:${date}`;
+        const plages = this.calculer(
+          this.touches.has(cle) && p.plages.length ? { ...p, aussi: true } : p, enfantId,
+          this.touches.has(cle) ? plagesDu(this.planning, enfantId, date) : prevu(enfantId, date),
+          i, visees.length === 1 ? ` ${dateEnClair(date, this.contexte.aujourdhui)}` : '',
+        );
+        this.touches.add(cle);
+        const groupe = groupes.find((g) => memesPlages(g.plages, plages));
+        if (groupe) groupe.dates.push(date);
+        else groupes.push({ plages, dates: [date] });
+      }
+      for (const g of groupes) {
+        this.faire({
+          type: 'changerJours', enfantId, dates: g.dates, plages: g.plages,
+          ...(p.absence?.motif && !g.plages.length && { motif: p.absence.motif }),
+        });
+      }
+    }
+  }
+
+  private remplacer(p: Proposition, i: number, dates: DateISO[]) {
+    const [nouveau] = p.enfants;
+    const prevus = uniques(dates.flatMap((d) => gardesDu(this.planning, d).map((g) => g.enfant))).filter((e) => e.id !== nouveau);
+    const ancien = p.remplace?.[0] ?? (prevus.length ? this.demander({
+      cle: `place:${i}`, texte: 'À la place de qui ?', choix: prevus.map((e) => ({ valeur: e.id, libelle: e.prenom })),
+    }) : undefined);
+    if (!ancien || !nouveau || ancien === nouveau) throw new Echec('Je n’ai pas compris qui remplace qui.');
+    for (const date of dates) {
+      const places = plagesDu(this.planning, ancien, date);
+      if (!places.length) throw new Echec(`${this.enfant(ancien).prenom} n’est pas prévu ${dateEnClair(date, this.contexte.aujourdhui)}.`.replace('n’est pas prévu', 'ne vient pas'));
+      const plages = p.plages.length || p.heures.length
+        ? this.calculer({ ...p, absence: undefined } as unknown as Proposition, nouveau, places, i, '')
+        : ranger([...plagesDu(this.planning, nouveau, date), ...places]);
+      this.faire({ type: 'changerJours', enfantId: ancien, dates: [date], plages: [] });
+      this.faire({ type: 'changerJours', enfantId: nouveau, dates: [date], plages });
+    }
+  }
+}
+
+function copierQuand(de: Proposition, vers: Proposition) {
+  vers.dates = de.dates.map((d) => ({ ...d }));
+  vers.periodes = de.periodes;
+  if (de.semaine) vers.semaine = de.semaine;
+  if (de.habitude !== undefined) vers.habitude = de.habitude;
+  if (de.depuis) vers.depuis = de.depuis;
+  if (de.jusque) vers.jusque = de.jusque;
+}
+
+function lireJours(texte: string): number[] {
+  return uniques(decouper(mettreAuPropre(texte), []).flatMap((j): number[] => {
+    if (j.t === 'habitude') return j.jours ?? [];
+    if (j.t === 'date') return j.ref.jour ? [j.ref.jour] : [];
+    if (j.t === 'periode' && j.de.jour && j.a.jour) {
+      const [de, a] = [j.de.jour, j.a.jour];
+      return [1, 2, 3, 4, 5, 6, 7].filter((n) => (de <= a ? n >= de && n <= a : n >= de || n <= a));
+    }
+    return [];
+  })).sort();
+}
+
+export function comprendre(entendu: string, contexte: Contexte, reponses: Reponses = {}): Resultat {
+  const texte = mettreAuPropre(entendu, contexte.planning.enfants.map((e) => e.prenom)).trim();
+  const lecture = new Lecture(contexte, reponses);
+  try {
+    lecture.lire(texte);
+    return { type: 'actions', actions: lecture.actions, notes: lecture.notes };
+  } catch (e) {
+    if (e instanceof Demande) return { type: 'question', question: e.question };
+    if (e instanceof Echec) return { type: 'incompris', message: e.message };
+    throw e;
+  }
+}
+
+/** Associe une réponse dite à la voix à la question. Rend null si elle n'y répond pas. */
+export function repondre(question: Question, dit: string): string | null {
+  const texte = mettreAuPropre(dit, question.choix.map((c) => c.libelle).filter((l) => /^\p{L}+$/u.test(l))).trim();
+  const mots = (s: string) => sansAccent(s).replace(/[’']/g, ' ').match(/[a-z0-9]+/g)?.filter((m) => m.length > 1 || /\d/.test(m)) ?? [];
+  const dits = mots(texte).filter((m) => !/^(euh|le|la|les|pour|non|en|c|est|oui|du|de|au|et|alors|ben|bah|a|il|elle)$/.test(m) || LONGUES.test(m));
+  const plat = sansAccent(texte);
+  const { choix } = question;
+
+  if (dits.length) {
+    const candidats = choix.filter((c) => { const m = mots(c.libelle); return dits.every((d) => m.includes(d)); });
+    if (candidats.length === 1) return (candidats[0] as Choix).valeur;
+    const exact = candidats.find((c) => mots(c.libelle).join(' ') === dits.join(' '));
+    if (exact) return exact.valeur;
+  }
+  const valeurDe = (v: string) => (choix.some((c) => c.valeur === v) ? v : undefined);
+  const regulier = /toujours|chaque|toutes? les|tous les|definitiv/.test(plat) ? valeurDe('toujours')
+    : /une (seule )?fois|cette semaine|seulement|juste|que cette/.test(plat) ? valeurDe('une-fois') : undefined;
+  if (regulier) return regulier;
+  const rang = /\b(1er|premiere?)\b/.test(plat) ? 0 : /\b(2e|2eme|deuxieme|seconde?)\b/.test(plat) ? 1 : /\b(3e|3eme|troisieme)\b/.test(plat) ? 2 : /\bdernier/.test(plat) ? choix.length - 1 : -1;
+  if (rang >= 0 && choix[rang]) return choix[rang].valeur;
+  if (/^(?:euh )?oui\b/.test(plat) && dits.length === 0 && choix[0]) return choix[0].valeur;
+  if (/^(?:euh )?non\b/.test(plat) && dits.length === 0 && choix.length === 2) return (choix[1] as Choix).valeur;
+
+  const jetons = decouper(texte, []);
+  const contient = (...types: Jeton['t'][]) => jetons.some((j) => types.includes(j.t));
+  switch (question.libre) {
+    case 'heure': {
+      if (contient('heure')) return texte;
+      const seul = /^\D*(\d{1,2})\D*$/.exec(texte);
+      return seul ? `${seul[1]}h` : null;
+    }
+    case 'plage': return contient('plage', 'heure') ? texte : null;
+    case 'jour': {
+      if (contient('date', 'jusque', 'depuis')) return texte;
+      const seul = /^\D*(\d{1,2})\D*$/.exec(texte);
+      return seul ? `le ${seul[1]}` : null;
+    }
+    case 'jours': return lireJours(texte).length ? texte : null;
+    case 'prenom': {
+      const seuls = texte.replace(/^(?:euh|alors|c'est|il s'appelle|elle s'appelle|[ ,])+/i, '').match(/[\p{L}-]+/u);
+      return seuls ? seuls[0] : null;
+    }
+    case undefined: return null;
+  }
+}
+

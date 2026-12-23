@@ -1,0 +1,61 @@
+import { describe, expect, test } from 'vitest';
+import { AUJOURDHUI, PLANNING } from '../comprehension/essais';
+import { aujourdhuiParis, intervalle, semaineDe } from './dates';
+import { affluence, appliquer, gardesDu, plagesDu, plagesEnClair } from './planning';
+import { ligneEnClair, recapituler } from './recap';
+import { depuisSauvegarde, migrer, versSauvegarde } from './stockage';
+
+const qui = (date: string) => gardesDu(PLANNING, date).map((g) => `${g.enfant.prenom} ${plagesEnClair(g.plages)}`);
+
+describe('planning', () => {
+  test('les enfants d’un jour, triés par arrivée', () => {
+    expect(qui('2027-01-12')).toEqual(['Tom 7h30–8h30 et 16h30–18h30', 'Léo 8h–17h', 'Emma 9h–16h30']);
+    expect(qui('2027-01-10')).toEqual([]);
+  });
+  test('un changement daté ne touche que cette date', () => {
+    const p = appliquer(PLANNING, { type: 'changerJours', enfantId: 'leo', dates: ['2027-01-13'], plages: [{ debut: 540, fin: 990 }] });
+    expect(plagesEnClair(plagesDu(p, 'leo', '2027-01-13'))).toBe('9h–16h30');
+    expect(plagesEnClair(plagesDu(p, 'leo', '2027-01-20'))).toBe('8h–17h');
+  });
+  test('un nouvel horaire habituel ne touche pas les jours passés', () => {
+    const p = appliquer(PLANNING, { type: 'changerHabitude', enfantId: 'leo', jours: [1, 3], depuis: AUJOURDHUI, plages: [] });
+    expect(plagesEnClair(plagesDu(p, 'leo', '2027-01-04'))).toBe('8h–17h');
+    expect(plagesEnClair(plagesDu(p, 'leo', '2027-01-06'))).toBe('absent');
+    expect(plagesEnClair(plagesDu(p, 'leo', '2027-01-11'))).toBe('absent');
+  });
+  test('enfants présents en même temps', () => {
+    expect(affluence(gardesDu(PLANNING, '2027-01-12'))).toEqual({ nombre: 2, quand: [{ debut: 480, fin: 510 }, { debut: 540, fin: 1020 }] });
+  });
+  test('supprimer un enfant annonce ce qui sera effacé', () => {
+    const [ligne] = recapituler(PLANNING, [{ type: 'supprimerEnfant', enfantId: 'tom' }], AUJOURDHUI);
+    expect(ligne?.danger).toBe(true);
+    expect(ligne?.note).toBe('Seront effacés : ses horaires habituels (mardi et jeudi) et ses jours passés.');
+  });
+  test('vacances : le récapitulatif compte les jours retirés', () => {
+    const [ligne] = recapituler(PLANNING, [{ type: 'changerJours', enfantId: 'leo', dates: intervalle('2027-02-08', '2027-02-19'), plages: [], motif: 'vacances' }], AUJOURDHUI);
+    expect(ligne && ligneEnClair(ligne)).toBe('Du lundi 8 février au vendredi 19 février : Léo, absent (vacances)');
+    expect(ligne?.note).toBe('10 jours de garde retirés.');
+  });
+});
+
+describe('dates', () => {
+  test('le jour est celui de Paris', () => {
+    expect(aujourdhuiParis(new Date('2027-01-05T23:30:00Z'))).toBe('2027-01-06');
+    expect(aujourdhuiParis(new Date('2027-07-05T22:30:00Z'))).toBe('2027-07-06');
+  });
+  test('la semaine commence le lundi, même au changement d’heure', () => {
+    expect(semaineDe('2027-03-28')).toEqual(intervalle('2027-03-22', '2027-03-28'));
+  });
+});
+
+describe('sauvegarde', () => {
+  test('aller et retour', () => {
+    expect(depuisSauvegarde(versSauvegarde(PLANNING, AUJOURDHUI))).toEqual({ planning: PLANNING, date: AUJOURDHUI });
+  });
+  test('un fichier étranger ou abîmé est refusé', () => {
+    expect(() => depuisSauvegarde('coucou')).toThrow('pas une sauvegarde');
+    expect(() => depuisSauvegarde('{"a":1}')).toThrow('pas une sauvegarde');
+    expect(() => migrer({ ...PLANNING, habitudes: [{ enfantId: 'x' }] })).toThrow('abîmé');
+    expect(() => migrer({ ...PLANNING, version: 99 })).toThrow('plus récente');
+  });
+});

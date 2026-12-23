@@ -1,0 +1,13 @@
+import { describe, expect, test } from 'vitest';
+import { lire } from './essais';
+import { PHRASES, PHRASES_A_L_AVEUGLE, PHRASES_A_L_AVEUGLE_2, PHRASES_DU_MOTEUR } from './phrases';
+
+describe('phrases d’essai', () => {
+  test.each(PHRASES)('%s', (phrase, attendu) => { expect(lire(phrase)).toBe(attendu); });
+});
+describe('phrases à l’aveugle', () => {
+  test.each([...PHRASES_A_L_AVEUGLE, ...PHRASES_A_L_AVEUGLE_2])('%s', (phrase, attendu) => { expect(lire(phrase)).toBe(attendu); });
+});
+describe('transcriptions du moteur vocal', () => {
+  test.each(PHRASES_DU_MOTEUR)('%s', (phrase, attendu) => { expect(lire(phrase)).toBe(attendu); });
+});
