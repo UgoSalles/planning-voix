@@ -2,6 +2,17 @@
 
 Planning de garde à la voix pour une assistante maternelle : appli web iPhone, en français.
 
+Adresse : https://ugosalles.github.io/planning-voix/
+
+- Ce que fait l'appli : [SPEC.md](SPEC.md). Règles de travail : [CLAUDE.md](CLAUDE.md).
+- En local : `npm install`, `npm run dev`. Tests : `npm test`.
+
+## Installer sur l'iPhone
+1. Réglages > Apps > Safari > Micro > **Autoriser**.
+2. Ouvrir l'adresse dans Safari, puis Partager > **Sur l'écran d'accueil**.
+3. Ouvrir l'appli depuis l'icône, en Wi-Fi, et attendre que « Prêt » s'affiche sous le micro (83 Mo, une seule fois).
+
+## Reconnaissance vocale
 `public/moteur/` contient la reconnaissance vocale. Elle tourne entièrement sur le téléphone : aucun son ni texte n'est envoyé.
 
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.12.33, version WebAssembly, licence Apache 2.0.
