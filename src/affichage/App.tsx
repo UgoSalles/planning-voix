@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { creerEcouteLocale } from '../ecoute/moteurLocal';
 import type { EtatMoteur } from '../ecoute/types';
 import {
-  MOIS, ajouterJours, ajouterMois, aujourdhuiParis, dateTitre, jourDuMois, lundiDe, mois, moisTitre, type DateISO,
+  MOIS, jourSemaine, suite, ajouterJours, ajouterMois, aujourdhuiParis, dateTitre, jourDuMois, lundiDe, mois, moisTitre, type DateISO,
 } from '../planning/dates';
 import { appliquerTout, planningVide } from '../planning/planning';
 import { ligneEnClair } from '../planning/recap';
@@ -14,6 +14,8 @@ import { Mois } from './Mois';
 import { Panneau } from './Panneau';
 import { Reglages, exporter } from './Reglages';
 import { Semaine } from './Semaine';
+import { AccueilTuto, CarteTuto, FinTuto } from './Tuto';
+import { ETAPES, faireEtape, noterTutoVu, tutoVu } from './tuto';
 import { useDialogue } from './useDialogue';
 import { useGestes } from './useGestes';
 
@@ -38,13 +40,20 @@ function semaineTitre(ancre: DateISO): string {
 
 /** Où aller pour voir le changement : la première date touchée. */
 function premiereDate(actions: Action[]): DateISO | undefined {
-  return actions.flatMap((a) => (a.type === 'changerJours' ? a.dates : a.type === 'changerHabitude' ? [a.depuis] : [])).sort()[0];
+  return actions.flatMap((a) => (a.type === 'changerJours' ? a.dates : a.type === 'changerHabitude' ? suite(a.depuis, 7).filter((d) => a.jours.includes(jourSemaine(d))).slice(0, 1) : [])).sort()[0];
 }
+
+const etatVide = (): Etat => ({ planning: planningVide(), historique: [] });
 
 type Message = { texte: string; annuler?: boolean };
 
 export function App({ initial }: { initial: Etat | null }) {
-  const [etat, setEtat] = useState<Etat>(initial ?? { planning: planningVide(), historique: [] });
+  const [reel, setReel] = useState<Etat>(initial ?? etatVide);
+  /** Pendant le tuto, un planning d'essai remplace le vrai, qui n'est ni lu ni modifié. */
+  const [essai, setEssai] = useState<Etat | null>(null);
+  const [tuto, setTuto] = useState<'accueil' | 'fin' | number | null>(() => (!initial?.planning.enfants.length && !tutoVu() ? 'accueil' : null));
+  const etat = essai ?? reel;
+  const enEssai = essai !== null;
   const [aujourdhui, setAujourdhui] = useState(aujourdhuiParis);
   const [vue, setVue] = useState<'semaine' | 'mois'>('semaine');
   const [ancre, setAncre] = useState<DateISO>(aujourdhui);
@@ -59,7 +68,8 @@ export function App({ initial }: { initial: Etat | null }) {
   const dialogue = useDialogue({ ecoute, planning, historique, aujourdhui, jourOuvert: jour ?? undefined });
 
   useEffect(() => { surMoteur = setMoteur; }, []);
-  const clePrenoms = prenoms.join('\n');
+  // Pendant l'essai, « Léo » est attendu dès la première phrase ; ça évite aussi de recharger le moteur entre deux étapes.
+  const clePrenoms = tuto !== null ? 'Léo' : prenoms.join('\n');
   useEffect(() => { ecoute.favoriser(clePrenoms ? clePrenoms.split('\n') : []); }, [clePrenoms]);
   useEffect(() => { void proteger().then(setProtege); }, []);
 
@@ -86,9 +96,10 @@ export function App({ initial }: { initial: Etat | null }) {
 
   /** N'affiche le nouvel état qu'une fois écrit sur le téléphone. */
   const garder = useCallback(async (nouveau: Etat, reussite?: Message) => {
+    if (enEssai) { setEssai(nouveau); return true; }
     try {
       await enregistrer(nouveau);
-      setEtat(nouveau);
+      setReel(nouveau);
       setMessage(reussite ?? null);
       return true;
     } catch (e) {
@@ -96,7 +107,7 @@ export function App({ initial }: { initial: Etat | null }) {
       setMessage({ texte: 'Le téléphone n’a pas pu enregistrer. Rien n’a changé, réessaie.' });
       return false;
     }
-  }, []);
+  }, [enEssai]);
 
   const annuler = () => {
     const derniere = historique.at(-1);
@@ -149,6 +160,27 @@ export function App({ initial }: { initial: Etat | null }) {
     garder({ ...etat, rappelLe: ajouterJours(aujourdhui, jours), ...(fait && { sauvegardeLe: aujourdhui }) }, fait ? { texte: 'Sauvegarde faite.' } : undefined);
 
   const preparation = moteur.etat === 'chargement' && moteur.part > 0 ? Math.round(moteur.part * 100) : null;
+
+  // ————— Tuto —————
+  const accueillir = () => { setJour(null); setVue('semaine'); setAncre(aujourdhui); setSens(''); setMessage(null); };
+  const commencerTuto = () => { accueillir(); setEssai(etatVide()); setTuto(0); };
+  const quitterTuto = () => { noterTutoVu(); dialogue.fermer(); accueillir(); setEssai(null); setTuto(null); };
+  const etape = typeof tuto === 'number' ? ETAPES[tuto] : undefined;
+  const suivante = (n: number) => setTuto(n + 1 < ETAPES.length ? n + 1 : 'fin');
+  useEffect(() => {
+    if (!etape?.reussie({ etat, jour }) || typeof tuto !== 'number') return;
+    // Le temps de voir le résultat avant la consigne suivante.
+    const t = setTimeout(() => suivante(tuto), etape.phrase ? 900 : 2500);
+    return () => clearTimeout(t);
+  }, [etape, etat, jour, tuto]);
+  const passer = () => {
+    if (!etape || typeof tuto !== 'number') return;
+    setEssai(faireEtape(etat, etape, aujourdhui));
+    // Va à la semaine où l'exemple se voit : les lundis et mardis, puis lundi prochain.
+    if (tuto === 1 || tuto === 2) setAncre(ajouterJours(lundiDe(aujourdhui), 7));
+    suivante(tuto);
+  };
+
   const occupe = dialogue.phase.nom !== 'repos';
   return (
     <div className="appli">
@@ -156,7 +188,7 @@ export function App({ initial }: { initial: Etat | null }) {
         <button type="button" className="rond" onClick={() => avancer(-1)} aria-label={`${unite} avant`}>‹</button>
         <h1>{titre}</h1>
         <button type="button" className="rond" onClick={() => avancer(1)} aria-label={`${unite} après`}>›</button>
-        <button type="button" className={`rond${aRappeler ? ' a-voir' : ''}`} onClick={() => setReglages(true)} aria-label="Réglages">⋯</button>
+        <button type="button" className={`rond${aRappeler ? ' a-voir' : ''}`} onClick={() => setReglages(true)} aria-label="Réglages" disabled={tuto !== null}>⋯</button>
       </header>
 
       <main {...gestes}>
@@ -169,26 +201,27 @@ export function App({ initial }: { initial: Etat | null }) {
 
       {occupe && <button type="button" className="voile" onClick={dialogue.fermer} aria-label="Fermer" tabIndex={-1} />}
       <footer className="barre-bas">
-        {message && !occupe && (
+        {etape && typeof tuto === 'number' && !occupe && <CarteTuto numero={tuto} preparation={preparation} passer={passer} quitter={quitterTuto} />}
+        {message && !occupe && tuto === null && (
           <div className="message" role="status">
             <span>{message.texte}</span>
             {message.annuler && <button type="button" onClick={annuler}>Annuler</button>}
           </div>
         )}
-        {!message && !occupe && aRappeler && (
+        {!message && !occupe && aRappeler && tuto === null && (
           <div className="message">
             <span>Sauvegarder ?</span>
             <button type="button" onClick={() => void plusTard(7, false)}>Plus tard</button>
             <button type="button" onClick={async () => { if (await exporter(planning, aujourdhui)) void plusTard(RAPPEL_SAUVEGARDE, true); }}>Oui</button>
           </div>
         )}
-        {!message && !occupe && !planning.enfants.length && (
+        {!message && !occupe && !planning.enfants.length && tuto === null && (
           <div className="message message-aide"><span>
             {preparation !== null ? `Le micro se prépare : ${preparation} %. Garde l’appli ouverte.` : <>Appuie sur le micro et dis : <strong>« Ajoute un enfant, Léo »</strong></>}
           </span></div>
         )}
         <Panneau
-          phase={dialogue.phase} prenoms={prenoms} preparation={preparation} choisir={dialogue.choisir} valider={() => void valider()}
+          phase={dialogue.phase} prenoms={prenoms} preparation={preparation} modele={etape?.phrase} choisir={dialogue.choisir} valider={() => void valider()}
           redire={dialogue.appuyer} fermer={dialogue.fermer} ecrire={dialogue.ecrire}
         />
         <div className="commandes">
@@ -200,9 +233,11 @@ export function App({ initial }: { initial: Etat | null }) {
         </div>
       </footer>
 
+      {tuto === 'accueil' && <AccueilTuto preparation={preparation} commencer={commencerTuto} plusTard={quitterTuto} />}
+      {tuto === 'fin' && <FinTuto terminer={quitterTuto} />}
       {reglages && (
         <Reglages
-          planning={planning} aujourdhui={aujourdhui} sauvegardeLe={etat.sauvegardeLe} protege={protege} fermer={() => setReglages(false)}
+          planning={planning} aujourdhui={aujourdhui} sauvegardeLe={etat.sauvegardeLe} protege={protege} fermer={() => setReglages(false)} revoirTuto={() => { setReglages(false); commencerTuto(); }}
           sauvegarde={() => void plusTard(RAPPEL_SAUVEGARDE, true)}
           remplacer={(p, date) => {
             setReglages(false);

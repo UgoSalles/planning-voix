@@ -26,6 +26,11 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 - Les heures s'affichent toujours en chiffres (7h30) et les prénoms comme ils sont enregistrés. Priorité d'ugo.
 - Champ texte de secours seulement si le micro ne marche pas.
 
+## Tuto
+- Proposé à la première ouverture tant qu'il n'y a pas d'enfant, puis par « ⋯ » > Refaire l'essai guidé.
+- Cinq étapes, en vrai : ajouter un enfant, ses horaires, changer un jour, annuler, ouvrir un jour. « Passer » fait l'étape à sa place.
+- Il se joue sur un planning d'essai, jamais enregistré. Le vrai planning n'est ni lu ni modifié.
+
 ## Compréhension
 - Mois non précisé : le mois en cours. S'il est passé, question avec les deux mois. Exception : si le jour de la semaine ne colle qu'avec le mois suivant (« mercredi 13 »), il est pris et le récapitulatif le signale.
 - Mois précisé : sa prochaine occurrence. Passé depuis moins de 31 jours : question.
