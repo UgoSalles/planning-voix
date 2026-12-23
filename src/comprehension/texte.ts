@@ -139,9 +139,25 @@ function prenomsReconnus(texte: string, prenoms: string[]): string {
   return sortie.join('');
 }
 
+/** Erreurs fréquentes du moteur vocal, relevées en écoute réelle ou de synthèse. */
+function corrigerEcoute(texte: string, prenoms: string[]): string {
+  return texte
+    // Un bout de prénom ajouté pendant le silence final : « Emma part à 16h30. Emm »
+    .replace(/(?<=\p{L}.*[\p{L}\d])[.,] (\p{L}{1,9})[.]?$/u, (tout, fin: string) =>
+      (prenoms.some((p) => son(p, { enTete: true }).startsWith(son(fin, { enTete: true })) || fin.startsWith(p)) ? '' : tout))
+    .replace(mot('trent'), 'trente')
+    .replace(/(\d{1,2}h)([34])(?!\d)/g, '$1$20') // « 16h3 » : la fin de « trente » a été coupée
+    .replace(mot('(?:à )?(?:ses|ces|assez) heures'), 'à seize heures')
+    // « vient demande huit heures », « vient de moins de 8h » : demain
+    .replace(/(?<!\p{L})(?:me )?demande[rz]?(?= (?:de |à )?(?:\d|\p{L}+ heures?))/giu, 'demain')
+    .replace(/(vien\p{L}*|bien) de moins(?= de )/giu, '$1 demain')
+    // « Léo pas à 16h » : part
+    .replace(/(?<!\b(?:vient|viens|viendra|viennent|est|sera|arrive|part|partira|garde|reste|peut|sont)) (?:pas|par|parts?) à (?=\d|\p{L}+ heures?)/giu, ' part à ');
+}
+
 export function mettreAuPropre(texte: string, prenoms: string[] = []): string {
   const net = texte.normalize('NFC').replace(/[\u00a0\u202f\s]+/g, ' ').trim();
-  const heures = heuresEnChiffres(nombresEnChiffres(net))
+  const heures = heuresEnChiffres(nombresEnChiffres(corrigerEcoute(net, prenoms)))
     .replace(/(\d{1,2}h) ?(\d\d) heures?(?![\p{L}\d])/giu, '$1$2') // « 18h 30 heures »
     .replace(/^je dis(?=[ ,]+(?!que?(?![\p{L}])))/iu, 'jeudi'); // « Je dis Tom de 7h30 à 8h30 »
   return prenomsReconnus(heures, prenoms);

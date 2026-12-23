@@ -13,7 +13,7 @@ Lire SPEC.md avant chaque modification, et le tenir à jour. Si une demande cont
 - Aucun service extérieur, aucune clé, aucun envoi de données sans l'accord d'ugo.
 - Pas de formulaire pour le planning : tout passe par la voix, sauf le champ de secours. Seuls les prénoms peuvent aussi s'écrire à la main.
 - Données : augmenter `VERSION` et ajouter un passage dans `MIGRATIONS` (`stockage.ts`) à chaque changement de forme. Ne jamais modifier un passage publié. Une mise à jour ne doit jamais effacer le planning.
-- Si un fichier du moteur vocal change, changer aussi `CACHE` dans `public/moteur/ouvrier.js`. Ne jamais changer la fréquence du son pendant une écoute : le moteur s'arrête.
+- Si un fichier du moteur vocal (modèle, wasm) change, changer aussi `CACHE` dans `public/moteur/ouvrier.js`. Ne jamais changer la fréquence du son pendant une écoute : le moteur s'arrête.
 - Une phrase mal comprise signalée par ugo devient une ligne de `src/comprehension/phrases.ts` (avec des prénoms fictifs) avant d'être corrigée.
 - Texte des écrans : français simple, prénoms et heures à 16 px au moins, boutons à 44 px au moins.
 

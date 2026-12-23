@@ -3,6 +3,7 @@
 
 import type { Enfant } from '../planning/types';
 import { JOURS, MOIS } from '../planning/dates';
+import { ecartSonore } from './son';
 import { sansAccent, son } from './texte';
 
 /** Une date telle qu'elle est dite, pas encore placée dans le calendrier. */
@@ -217,29 +218,21 @@ const SANS_EFFET = new Set((
   + 'mettre met note noter prevu prevue prevois prends vers environ bien fois toute tout tous etre la lendemain meme aujourd hui seul '
   + 'deja la-bas salut bonjour dis dit dire faire fais gardes gardee garder jusqu maman papa parents ses grand').split(' '));
 
-function distance(a: string, b: string): number {
-  let ligne = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const suivante = [i];
-    for (let j = 1; j <= b.length; j++) {
-      suivante[j] = Math.min(
-        (ligne[j] as number) + 1, (suivante[j - 1] as number) + 1, (ligne[j - 1] as number) + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    }
-    ligne = suivante;
-  }
-  return ligne[b.length] as number;
-}
+const PROCHE = 0.4; // au-delà, les deux prénoms ne se ressemblent plus
+const AVANCE = 0.12; // avance du premier sur le deuxième pour ne pas poser la question
 
-/** L'enfant dont le prénom sonne presque comme ce mot. */
-export function prenomProche(mot: string, enfants: Enfant[]): Enfant | undefined {
+/** Les enfants dont le prénom sonne comme ce mot, ou presque. Un seul : c'est lui. Plusieurs : il faut demander. */
+export function prenomsProches(mot: string, enfants: Enfant[]): Enfant[] {
   const cle = son(mot);
-  if (cle.length < 2) return undefined;
-  return enfants
-    .map((e) => ({ e, d: distance(cle, son(e.prenom)), n: Math.max(cle.length, son(e.prenom).length) }))
-    .filter(({ d, n }) => d <= (n >= 6 ? 2 : 1) && n >= 3)
-    .sort((a, b) => a.d - b.d)[0]?.e;
+  if (cle.length < 2) return [];
+  const tries = enfants
+    .map((e) => ({ e, ecart: ecartSonore(cle, son(e.prenom)) }))
+    .filter(({ ecart }) => ecart <= PROCHE)
+    .sort((a, b) => a.ecart - b.ecart);
+  const premier = tries[0]?.ecart ?? 0;
+  return tries.filter(({ ecart }) => ecart === premier || (premier > 0 && ecart - premier < AVANCE)).map(({ e }) => e);
 }
+export const prenomProche = (mot: string, enfants: Enfant[]): Enfant | undefined => prenomsProches(mot, enfants)[0];
 
 const DU_AU = colle("(?:du|de|d'|entre) ?(?:le )?");
 const AU = colle(" ?(?:au|a|jusqu'au|jusqu'a|et) (?:le )?");

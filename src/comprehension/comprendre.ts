@@ -8,8 +8,9 @@ import { appliquer, gardesDu, habituel, heureEnClair, memesPlages, nouvelId, pla
 import type { Action, Enfant, Plage, Planning } from '../planning/types';
 import { Demande, Echec, finDePeriode, lireReponseDate, placer, placerPeriode, prochainJour, type Repere } from './calendrier';
 import { enPrenom, lireCommande } from './commandes';
-import { decouper, prenomProche, type Heure, type Jeton, type RefDate, type Sens } from './jetons';
-import { mettreAuPropre, sansAccent } from './texte';
+import { decouper, prenomsProches, type Heure, type Jeton, type RefDate, type Sens } from './jetons';
+import { prenomCourant } from './prenoms';
+import { mettreAuPropre, sansAccent, son } from './texte';
 import type { Choix, Contexte, Question, Reponses, Resultat } from './types';
 
 type HeureDite = { heure: Heure; sens?: Sens | undefined };
@@ -88,14 +89,18 @@ class Lecture {
     const connu = enfants.find((e) => sansAccent(e.prenom) === sansAccent(mot));
     if (connu) return connu.id;
     const prenom = enPrenom(mot);
-    const proche = prenomProche(mot, enfants);
+    const proches = prenomsProches(mot, enfants);
+    // Un seul enfant sonne comme ça : c'est lui, le récapitulatif montre son prénom. Sauf si le mot
+    // entendu est un autre vrai prénom (« Théo » quand seul Léo est enregistré).
+    const seul = proches.length === 1 ? proches[0] : undefined;
+    if (seul && (son(seul.prenom) === son(mot) || !prenomCourant(mot))) return seul.id;
     const ajouter: Choix[] = ajoutPossible ? [{ valeur: 'ajouter', libelle: `Ajouter ${prenom}` }] : [];
-    const liste = (proche ? [proche] : enfants.slice(0, 6)).map((e) => ({ valeur: e.id, libelle: e.prenom }));
+    const liste = (proches.length ? proches : enfants.slice(0, 6)).map((e) => ({ valeur: e.id, libelle: e.prenom }));
     if (!liste.length && !ajouter.length) throw new Echec(`Je ne connais pas ${prenom}.`);
     const reponse = this.demander({
       cle: `prenom:${sansAccent(mot)}`,
-      texte: proche ? `J’ai entendu « ${prenom} ». C’est ${proche.prenom} ?` : `Je ne connais pas ${prenom}. Qui est-ce ?`,
-      choix: proche ? [...liste, ...ajouter] : [...ajouter, ...liste],
+      texte: seul ? `J’ai entendu « ${prenom} ». C’est ${seul.prenom} ?` : proches.length ? `J’ai entendu « ${prenom} ». Qui est-ce ?` : `Je ne connais pas ${prenom}. Qui est-ce ?`,
+      choix: proches.length ? [...liste, ...ajouter] : [...ajouter, ...liste],
     });
     if (reponse === 'ajouter') return this.creer(prenom);
     if (enfants.some((e) => e.id === reponse)) return reponse;
@@ -133,7 +138,8 @@ class Lecture {
           return;
         }
         case 'ajouter': {
-          const existant = this.planning.enfants.find((e) => sansAccent(e.prenom) === sansAccent(commande.prenom));
+          const existant = this.planning.enfants.find((e) => sansAccent(e.prenom) === sansAccent(commande.prenom))
+            ?? this.planning.enfants.find((e) => son(e.prenom) === son(commande.prenom));
           if (commande.aEcrire) {
             this.saisie = { type: 'ecrirePrenom', prenom: commande.prenom, ...(existant && { enfantId: existant.id }) };
             return;
