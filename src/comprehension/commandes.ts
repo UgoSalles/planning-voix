@@ -92,7 +92,7 @@ function nommes(suite: string): string[] | null {
   return prenoms.some((p) => PAS_UN_PRENOM.test(sansAccent(p))) ? null : prenoms.map(enPrenom);
 }
 
-/** « à Pauline », « titoine », « d'homme » : le prénom courant le plus proche. Null si rien ne ressemble. */
+/** « à Pauline », « siméonne », « d'homme » : le prénom courant le plus proche. Null si rien ne ressemble. */
 function devinerPrenom(suite: string): string | null {
   const net = suite.replace(/[ .,!?]+$/, '');
   const mots = net.split(/[ ']+/).filter(Boolean);

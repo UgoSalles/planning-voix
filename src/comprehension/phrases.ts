@@ -188,7 +188,7 @@ export const PHRASES_AJOUT: [string, string][] = [
   ['Ajoute un enfant demain', '? Comment s’appelle l’enfant ? []'],
   ['ajoute lundi', '? Pour quel enfant ? [Léo / Emma / Tom]'],
   ['mets les enfants lundi de 8h à 17h', 'Léo 11/01 8h–17h | Emma 11/01 8h–17h'],
-  ['Ajoute un enfant titoine.', '+Titouan'],
+  ['Ajoute un enfant siméonne.', '+Siméon'],
   ['Ajoute un enfant à Pauline.', '+Apolline'],
   ['Ajoute à un enfant Gabriel', '+Gabriel'],
   ['Ajoute un enfant plus beau.', '? Comment s’appelle l’enfant ? []'],
