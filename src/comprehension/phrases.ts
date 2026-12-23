@@ -169,3 +169,31 @@ export const PHRASES_DU_MOTEUR: [string, string][] = [
   ['Il le vient tous les lundis et mardi de huit heures à dix-sept heures trente.', '? Pour quel enfant ? [Léo / Emma / Tom]'],
   ['Supprime Ton.', '? J’ai entendu « Ton ». C’est Tom ? [Tom]'],
 ];
+
+/** Demandes d'ugo du 23/12/2026 : ajouter un enfant et rien d'autre ; proposer d'écrire un prénom signalé comme mal écrit. */
+export const PHRASES_AJOUT: [string, string][] = [
+  ['Ajoute un enfant. Jules.', '+Jules'],
+  ['J\'ajoute un enfant Jules', '+Jules'],
+  ['Ajoutez un enfant Jules', '+Jules'],
+  ['Ajoute un enfant euh Jules', '+Jules'],
+  ['Ajoute un enfant du nom de Jules', '+Jules'],
+  ['Est-ce que tu peux ajouter un enfant Jules', '+Jules'],
+  ['Enregistre un enfant Jules', '+Jules'],
+  ['Mets un enfant Jules', '+Jules'],
+  ['Ajoute Jules dans les enfants', '+Jules'],
+  ['Ajoute les enfants Jules, Inès et Hugo', '+Jules | +Inès | +Hugo'],
+  ['Ajoute Jules et Inès', '+Jules | +Inès'],
+  ['Ajoute un enfant, Jule, J U L E S', '+Jules'],
+  ['Ajoute Léo', '! Léo est déjà dans la liste.'],
+  ['Ajoute un enfant demain', '? Comment s’appelle l’enfant ? []'],
+  ['ajoute lundi', '? Pour quel enfant ? [Léo / Emma / Tom]'],
+  ['mets les enfants lundi de 8h à 17h', 'Léo 11/01 8h–17h | Emma 11/01 8h–17h'],
+  ['Ajoute un enfant Eliot avec un Y', 'écrire Eliot (nouveau)'],
+  ['Eliot avec un y', 'écrire Eliot (nouveau)'],
+  ['Léo avec un y à la fin', 'écrire Léo'],
+  ['C\'est mal écrit', 'écrire Tom'],
+  ['Tu as mal écrit Léo', 'écrire Léo'],
+  ['Léo ne s\'écrit pas comme ça', 'écrire Léo'],
+  ['Corrige le prénom de Léo', 'écrire Léo'],
+  ['Change le prénom de Léo en Hugo', 'Léo=Hugo'],
+];

@@ -162,7 +162,7 @@ main { flex: 1; min-height: 0; touch-action: pan-y; overflow: hidden; }
 .recap-devient { font-size: 18px; }
 .recap-note { font-size: 17px; color: var(--encre-douce); font-weight: 600; }
 .secours { display: flex; flex-direction: column; gap: 10px; }
-.secours input { font: inherit; font-size: 19px; color: inherit; min-height: 52px; padding: 0 14px; border: 2px solid var(--encre-douce); border-radius: 12px; background: var(--papier); -webkit-user-select: text; user-select: text; }
+.secours input, .champ { font: inherit; font-size: 19px; color: inherit; min-height: 52px; padding: 0 14px; border: 2px solid var(--encre-douce); border-radius: 12px; background: var(--papier); -webkit-user-select: text; user-select: text; }
 
 .reglages { position: absolute; inset: 0; z-index: 3; background: var(--papier); padding-top: env(safe-area-inset-top); display: flex; flex-direction: column; animation: monter .16s ease-out; }
 .reglages .barre-haut { padding-left: 18px; }
@@ -175,7 +175,7 @@ main { flex: 1; min-height: 0; touch-action: pan-y; overflow: hidden; }
 
 /* Tuto */
 .rond:disabled { visibility: hidden; }
-.tuto-page { position: absolute; inset: 0; z-index: 3; overflow-y: auto; background: var(--papier); padding: calc(56px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; font-size: 20px; }
+.page, .tuto-page { position: absolute; inset: 0; z-index: 3; overflow-y: auto; background: var(--papier); padding: calc(56px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; font-size: 20px; }
 .tuto-page h1 { font-size: 32px; font-weight: 800; line-height: 1.15; text-wrap: balance; }
 .tuto-page .aide { font-size: 18px; }
 .tuto-boutons { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -187,3 +187,11 @@ main { flex: 1; min-height: 0; touch-action: pan-y; overflow: hidden; }
 .tuto-phrase { display: block; font-size: 22px; line-height: 1.25; margin-top: 4px; }
 .tuto-liens { display: flex; justify-content: space-between; margin-top: 6px; }
 .tuto-liens button { min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Prénom écrit à la main */
+.page { position: fixed; z-index: 5; }
+.saisie label { font-size: 26px; font-weight: 800; line-height: 1.2; }
+.champ { width: 100%; font-size: 26px; font-weight: 700; min-height: 60px; }
+.bouton-discret { min-height: 48px; font-size: 18px; box-shadow: none; background: var(--appui); }
+.enfants li { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font-size: 19px; border-top: 1px solid var(--trait); }
+.enfants button { min-height: 44px; padding: 0 4px 0 16px; font-weight: 600; color: var(--bleu); }

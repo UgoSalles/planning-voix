@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
 import { dateEnClair, dateTitre, type DateISO } from '../planning/dates';
 import { depuisSauvegarde, versSauvegarde } from '../planning/stockage';
-import type { Planning } from '../planning/types';
+import type { Enfant, Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
+import { SaisiePrenom } from './SaisiePrenom';
 import { THEMES, appliquerTheme, lireTheme } from './theme';
 
 type Props = {
   planning: Planning; aujourdhui: DateISO; sauvegardeLe: DateISO | undefined; protege: boolean | null;
   sauvegarde: () => void; remplacer: (planning: Planning, date: DateISO) => void; fermer: () => void; revoirTuto: () => void;
+  ecrirePrenom: (prenom: string, enfantId?: string) => void;
 };
 
 /** Ouvre la feuille de partage de l'iPhone, ou télécharge le fichier ailleurs. Rend faux si la personne renonce. */
@@ -27,10 +29,11 @@ export async function exporter(planning: Planning, aujourdhui: DateISO): Promise
   return true;
 }
 
-export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegarde, remplacer, fermer, revoirTuto }: Props) {
+export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegarde, remplacer, fermer, revoirTuto, ecrirePrenom }: Props) {
   const entree = useRef<HTMLInputElement>(null);
   const [aReprendre, setAReprendre] = useState<{ planning: Planning; date: DateISO } | null>(null);
   const [theme, setTheme] = useState(lireTheme);
+  const [saisie, setSaisie] = useState<Enfant | 'nouveau' | null>(null);
   const [erreur, setErreur] = useState('');
 
   const lireFichier = async (fichier: File | undefined) => {
@@ -76,8 +79,13 @@ export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegar
             </section>
             <section>
               <h2>Enfants</h2>
-              <p className="legende">{planning.enfants.map((e) => <Etiquette key={e.id} enfant={e} />)}</p>
-              <p className="aide">Dis « Ajoute un enfant, Léo », « Léo s’écrit L, É, O » ou « Supprime Léo ».</p>
+              <ul className="enfants">
+                {planning.enfants.map((e) => (
+                  <li key={e.id}><Etiquette enfant={e} /><button type="button" onClick={() => setSaisie(e)} aria-label={`Corriger le prénom ${e.prenom}`}>Corriger</button></li>
+                ))}
+              </ul>
+              <button type="button" className="bouton" onClick={() => setSaisie('nouveau')}>Ajouter un enfant</button>
+              <p className="aide">Pour ses horaires, dis par exemple « Léo vient tous les lundis de 8h à 17h ». Pour l’enlever, dis « Supprime Léo ».</p>
             </section>
             <section>
               <h2>Prise en main</h2>
@@ -91,6 +99,14 @@ export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegar
           </>
         )}
       </div>
+      {saisie && (
+        <SaisiePrenom
+          titre={saisie === 'nouveau' ? 'Prénom de l’enfant' : 'Comment s’écrit son prénom ?'} initial={saisie === 'nouveau' ? '' : saisie.prenom}
+          bouton={saisie === 'nouveau' ? 'Ajouter' : 'Corriger'} fermer={() => setSaisie(null)}
+          autres={planning.enfants.filter((e) => e !== saisie).map((e) => e.prenom)}
+          valider={(prenom) => { ecrirePrenom(prenom, saisie === 'nouveau' ? undefined : saisie.id); setSaisie(null); }}
+        />
+      )}
     </div>
   );
 }

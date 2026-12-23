@@ -8,7 +8,9 @@ export type Commande =
   | { type: 'annuler' }
   | { type: 'supprimer'; prenom: string }
   | { type: 'ecrire'; prenom: string; nouveau: string }
-  | { type: 'ajouter'; prenom: string; reste: string; nomRetire?: string }
+  /** « C'est mal écrit » : le prénom s'écrit à la main. Sans prénom reconnu, c'est le dernier enfant ajouté. */
+  | { type: 'reecrire'; prenom?: string }
+  | { type: 'ajouter'; prenom: string; reste: string; autres?: string[]; aEcrire?: boolean }
   | { type: 'ajouterSansPrenom' };
 
 const LETTRES: Record<string, string> = {
@@ -44,7 +46,7 @@ export function epeler(texte: string): string | null {
   return propre.length > 1 ? enPrenom(propre) : null;
 }
 
-const DEBUT = "^(?:(?:euh|alors|bon|ben|bah|donc|ok|du coup|en fait|s'il te plait|tu peux|peux-tu|je veux|je voudrais|il faut)[ ,]+)*";
+const DEBUT = "^(?:(?:euh|alors|bon|ben|bah|donc|ok|du coup|en fait|s'il te plait|(?:est-ce que )?tu peux|peux-tu|je veux|je voudrais|il faut)[ ,]+)*";
 const FIN = "(?:[ ,]+(?:s'il te plait|merci|stp))?[ .!?]*$";
 const OTER = "(?:supprimer?|effacer?|enlever?|retirer?)(?:[- ]moi)?";
 const NOM = "([a-z][a-z'-]*[a-z])";
@@ -61,13 +63,41 @@ const ECRIRE = [
   new RegExp(`${DEBUT}(?:renommer?|corriger?|change(?:r)? le prenom d[e'] ?|corriger? le prenom d[e'] ?) ?${NOM} (?:en|par) (.+)$`),
   new RegExp(`${DEBUT}(?:le petit |la petite )?${NOM} s'appelle (?:en fait |en realite |plutot )?([a-z-]+)${FIN}`),
 ];
+const VERBE_AJOUTER = "(?:j')?(?:r?ajout(?:er?|es|ez)|a joute|enregistr(?:er?|es|ez)|creer?|inscri[ts]|inscrire)(?:[- ]moi)?";
 const AJOUTER = new RegExp(
-  `${DEBUT}(?:(?:r?ajouter?|creer?|inscri[ts]|inscrire|nouveau|nouvel|nouvelle|j'ai|je vais garder|je garde|il y a|on a)(?:[- ]moi)? )?`
-  + "(?:(?:un|une|le|la|l')? ?(?:nouve(?:l|au|lle)|autre|petite?)? ?(?:nouve(?:l|au|lle)|petite?)? ?(?:enfants?|bebe|garcon|fille|eleve|prenom|petite?))"
-  + `(?:[ ,:]+(?:qui (?:s'appelle|se nomme|se prenomme)|appelee?|nommee?|prenommee?|c'est|il s'appelle|elle s'appelle|son prenom c'est|son prenom est|a la liste))*[ ,:]*(.*)$`,
+  `${DEBUT}(?:(?:${VERBE_AJOUTER}(?: (?:les|des|\\d+|deux|trois|quatre))?|mets|mettre|nouveau|nouvel|nouvelle|j'ai|je vais garder|je garde|il y a|on a)(?:[- ]moi)? )?`
+  + "(?:(?:un|une|en|le|la|l')? ?(?:nouve(?:l|au|lle)|autre|petite?)? ?(?:nouve(?:l|au|lle)|petite?)? ?(?:enfants?|bebe|garcon|fille|eleve|prenom|petite?))"
+  + `(?:[ ,.:]+(?:euh|[da]u (?:pre)?nom de|qui (?:s'appelle|se nomme|se prenomme)|appelee?|nommee?|prenommee?|c'est|il s'appelle|elle s'appelle|son prenom c'est|son prenom est|a la liste))*[ ,.:]*(.*)$`,
 );
-const AJOUTER_NOM = new RegExp(`${DEBUT}(?:r?ajouter?|creer?|inscri[ts]|inscrire) ${NOM}(?: (?:a|dans|sur) (?:la liste|le planning|l'appli)| au planning)?${FIN}`);
+const AJOUTER_NOM = new RegExp(`${DEBUT}${VERBE_AJOUTER} (?:euh[ ,]+)?${NOM}((?:(?:,| et|, et) [a-z-]+)*)(?: (?:a|dans|sur) (?:la liste|le planning|l'appli|les enfants)(?: des enfants)?| au planning| comme enfant)?${FIN}`);
+/** Ces mots ne sont jamais un prénom à ajouter. */
+const PAS_UN_PRENOM = /^(?:le|la|les|un|une|des|est|ne|viennent|vient|sont|pas|a|au|de|du|demain|et|en|que|part|partent|arrive|arrivent|enfants?|tout|tous|toutes?|ca|cela|garde|heures?|horaires?|jours?|semaine|mois|planning|modification|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|matin|midi|soir|pour|dans|avec|chez|aussi|encore|quelqu'un|personne|moi|lui|elle|il|avant|apres|vacances)$/;
+const MAL_ECRIT = [
+  /(?:^|[ '])mal (?:ecrit|orthographie|epele|note)/,
+  /s'(?:ecrit|epelle) (?:pas|avec|autrement)|pas (?:bien ecrit|comme ca (?:que ca|qu'on|que l'on|qu'il|qu'elle))/,
+  /(?:^| )(?:reecri(?:s|re|t)|renommer?)(?: |$)/,
+  /(?:^| )(?:corriger?|modifier?|changer?) (?:(?:le|son|ce) prenom|l'orthographe)/,
+  /[a-z] avec (?:un|une|deux|1|2|le) (?:[a-z]|i[- ]grec|accent|trema|tiret|trait d'union)(?: |[.!?]|$)/,
+];
+const EPELE = /^[ ,.:]*(?:(?:ca|qui|il|elle) s'ecrit )?((?:[a-z][ ,.-]+){2,}[a-z])[ .!?]*$/;
 const COMPOSES = /^(jean|marie|anne|pierre|louis|lou|rose|lily|lili)$/;
+
+/** « , Inès et Jules » : d'autres enfants à ajouter. Null si ce n'est pas une simple liste de prénoms. */
+function nommes(suite: string): string[] | null {
+  const propre = suite.replace(/[ .!?]+$/, '');
+  if (!/^(?:(?:,| et|, et) \p{Lu}[\p{L}-]+)*$/u.test(propre)) return null;
+  const prenoms = propre.split(/, et | et |, /).filter(Boolean);
+  return prenoms.some((p) => PAS_UN_PRENOM.test(sansAccent(p))) ? null : prenoms.map(enPrenom);
+}
+
+function reecrire(texte: string, enfants: Enfant[]): Commande {
+  const mots = texte.match(/\p{L}+(?:-\p{L}+)*/gu) ?? [];
+  const nomme = mots.map((m) => enfants.find((e) => sansAccent(e.prenom) === sansAccent(m))).find(Boolean)
+    ?? mots.slice(1).filter((m) => /^\p{Lu}/u.test(m)).map((m) => prenomProche(m, enfants)).find(Boolean);
+  const inconnu = /^(\p{L}{2,}) avec /u.exec(texte)?.[1];
+  if (!nomme && inconnu) return { type: 'ajouter', prenom: enPrenom(inconnu), reste: '', aEcrire: true };
+  return { type: 'reecrire', ...(nomme && { prenom: nomme.prenom }) };
+}
 
 export function lireCommande(texte: string, enfants: Enfant[]): Commande | null {
   const plat = aplatir(texte);
@@ -92,25 +122,33 @@ export function lireCommande(texte: string, enfants: Enfant[]): Commande | null 
     if (nouveau) return { type: 'ecrire', prenom: original(m, m[1]), nouveau };
   }
   const nu = AJOUTER_NOM.exec(plat);
-  if (nu?.[1] && !/^(un|une|enfant)$/.test(nu[1]) && !enfants.some((e) => sansAccent(e.prenom) === nu[1])) {
-    return { type: 'ajouter', prenom: enPrenom(original(nu, nu[1])), reste: '' };
+  if (nu?.[1] && !PAS_UN_PRENOM.test(nu[1])) {
+    const autres = nommes(texte.slice(plat.indexOf(nu[1]) + nu[1].length, plat.indexOf(nu[1]) + nu[1].length + (nu[2] ?? '').length));
+    if (autres) return { type: 'ajouter', prenom: enPrenom(original(nu, nu[1])), reste: '', ...(autres.length && { autres }) };
   }
   const m = AJOUTER.exec(plat);
+  if (!m && MAL_ECRIT.some((r) => r.test(plat))) return reecrire(texte, enfants);
   if (m) {
     const suite = texte.slice(plat.length - (m[1] ?? '').length);
     const mots = /^([\p{L}]+(?:-[\p{L}]+)*)(?: ([\p{L}]+))?/u.exec(suite);
-    if (!mots?.[1]) return /ajout|cree|inscri|nouve/.test(plat) ? { type: 'ajouterSansPrenom' } : null;
-    if (/^(?:le|la|les|est|ne|viennent|vient|sont|pas|a|au|de|du|demain|et|en|que|part|partent|arrive|arrivent)$/.test(sansAccent(mots[1]))) return null;
+    if (!mots?.[1]) return /ajout|enregistr|cree|inscri|nouve/.test(plat) ? { type: 'ajouterSansPrenom' } : null;
+    if (PAS_UN_PRENOM.test(sansAccent(mots[1]))) {
+      if (MAL_ECRIT.some((r) => r.test(plat))) return reecrire(texte, enfants);
+      return mots[1] && /^(?:demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)$/.test(sansAccent(mots[1])) && /ajout/.test(plat) ? { type: 'ajouterSansPrenom' } : null;
+    }
     let prenom = mots[1];
     let longueur = prenom.length;
-    let nomRetire: string | undefined;
     const second = mots[2];
     if (second && /^\p{Lu}/u.test(second)) {
       longueur = mots[0].length;
       if (COMPOSES.test(sansAccent(prenom))) prenom = `${prenom}-${second}`;
-      else nomRetire = second;
     }
-    return { type: 'ajouter', prenom: enPrenom(prenom), reste: suite.slice(longueur), ...(nomRetire && { nomRetire }) };
+    const reste = suite.slice(longueur);
+    const epele = EPELE.exec(aplatir(reste))?.[1];
+    if (epele) return { type: 'ajouter', prenom: epeler(reste.slice(aplatir(reste).indexOf(epele))) ?? enPrenom(prenom), reste: '' };
+    if (MAL_ECRIT.some((r) => r.test(plat))) return { type: 'ajouter', prenom: enPrenom(prenom), reste: '', aEcrire: true };
+    const autres = nommes(reste);
+    return { type: 'ajouter', prenom: enPrenom(prenom), reste: autres ? '' : reste, ...(autres?.length && { autres }) };
   }
   return null;
 }

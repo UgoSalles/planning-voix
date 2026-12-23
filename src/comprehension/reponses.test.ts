@@ -10,6 +10,7 @@ function dialogue(phrase: string, ...dits: string[]): string {
   for (const dit of [...dits, null]) {
     const r = comprendre(phrase, { planning: PLANNING, aujourdhui: AUJOURDHUI }, reponses);
     if (r.type === 'actions') return enCourt(r.actions);
+    if (r.type === 'ecrirePrenom') return `écrire ${r.prenom}`;
     if (r.type === 'incompris') return `! ${r.message}`;
     if (dit === null) return `? ${r.question.texte}`;
     const valeur = repondre(r.question, dit);

@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { mettreAuPropre } from '../comprehension/texte';
 import type { LigneRecap } from '../planning/recap';
 import { Etiquette } from './Etiquette';
+import { SaisiePrenom } from './SaisiePrenom';
 import type { Phase } from './useDialogue';
 
 type Props = {
   phase: Phase; prenoms: string[]; preparation: number | null; modele?: string | undefined;
-  choisir: (valeur: string) => void; valider: () => void; redire: () => void; fermer: () => void; ecrire: (texte: string) => void;
+  choisir: (valeur: string) => void; valider: () => void; repeter: () => void; corrigerPrenom: (prenom: string) => void; ecrirePrenom: (prenom: string, enfantId?: string) => void; fermer: () => void; ecrire: (texte: string) => void;
 };
 
 function Ligne({ ligne }: { ligne: LigneRecap }) {
@@ -34,11 +35,32 @@ function Secours({ ecrire }: { ecrire: (texte: string) => void }) {
   );
 }
 
-export function Panneau({ phase, prenoms, preparation, modele, choisir, valider, redire, fermer, ecrire }: Props) {
+export function Panneau({ phase, prenoms, preparation, modele, choisir, valider, repeter, corrigerPrenom, ecrirePrenom, fermer, ecrire }: Props) {
+  const [saisie, setSaisie] = useState(false);
   if (phase.nom === 'repos') return null;
+  if (phase.nom === 'prenom') {
+    return (
+      <SaisiePrenom
+        key={phase.enfantId ?? ''} titre="Comment s’écrit son prénom ?" initial={phase.prenom} bouton="OK" fermer={fermer}
+        autres={phase.enfantId ? prenoms.filter((p) => p !== phase.prenom) : prenoms}
+        valider={(prenom) => { fermer(); if (prenom !== phase.prenom || !phase.enfantId) ecrirePrenom(prenom, phase.enfantId); }}
+      />
+    );
+  }
   const propre = (texte: string) => mettreAuPropre(texte, prenoms);
   const danger = phase.nom === 'recap' && phase.lignes.some((l) => l.danger);
   const question = phase.nom === 'question' ? phase.question : 'attente' in phase ? phase.attente?.question : undefined;
+
+  const nouveauPrenom = phase.nom === 'recap'
+    ? phase.actions.flatMap((a) => (a.type === 'ajouterEnfant' || a.type === 'renommerEnfant' ? [a.prenom] : []))[0] : undefined;
+  if (saisie && (nouveauPrenom || question?.libre === 'prenom')) {
+    return (
+      <SaisiePrenom
+        titre="Comment s’écrit son prénom ?" initial={nouveauPrenom ?? ''} bouton="OK" autres={prenoms} fermer={() => setSaisie(false)}
+        valider={(prenom) => { setSaisie(false); if (nouveauPrenom) corrigerPrenom(prenom); else choisir(prenom); }}
+      />
+    );
+  }
 
   return (
     <div className="panneau" role="dialog" aria-live="polite">
@@ -63,7 +85,9 @@ export function Panneau({ phase, prenoms, preparation, modele, choisir, valider,
           <div className="choix">
             {phase.question.choix.map((c) => <button key={c.valeur} type="button" className="bouton" onClick={() => choisir(c.valeur)}>{c.libelle}</button>)}
           </div>
+          {phase.question.libre === 'prenom' && <button type="button" className="bouton" onClick={() => setSaisie(true)}>Écrire le prénom</button>}
           <p className="aide">{phase.question.choix.length ? 'Touche une réponse, ou dis-la au micro.' : 'Réponds au micro.'}</p>
+          <button type="button" className="bouton bouton-discret" onClick={repeter}>Répéter toute la phrase</button>
         </>
       )}
 
@@ -71,9 +95,10 @@ export function Panneau({ phase, prenoms, preparation, modele, choisir, valider,
         <>
           <p className="rappel">« {propre(phase.phrase)} »</p>
           <ul className="recap">{phase.lignes.map((l, i) => <Ligne key={i} ligne={l} />)}</ul>
+          {nouveauPrenom && <button type="button" className="bouton bouton-discret" onClick={() => setSaisie(true)}>Corriger le prénom</button>}
           {phase.notes.map((n) => <p className="alerte" key={n}>{n}</p>)}
           <div className="actions">
-            <button type="button" className="bouton" onClick={redire}>Redire</button>
+            <button type="button" className="bouton" onClick={repeter}>Répéter</button>
             <button type="button" className={`bouton ${danger ? 'bouton-danger' : 'bouton-plein'}`} onClick={valider}>{danger ? 'Supprimer' : 'Valider'}</button>
           </div>
           <button type="button" className="abandon" onClick={fermer}>Ne rien changer</button>
@@ -85,7 +110,7 @@ export function Panneau({ phase, prenoms, preparation, modele, choisir, valider,
           <p className="panneau-question">{phase.message}</p>
           {phase.entendu && <p className="rappel">J’ai entendu : « {propre(phase.entendu)} »</p>}
           {phase.secours && <Secours ecrire={ecrire} />}
-          <button type="button" className={`bouton ${phase.secours ? '' : 'bouton-plein'}`} onClick={redire}>Réessayer</button>
+          <button type="button" className={`bouton ${phase.secours ? '' : 'bouton-plein'}`} onClick={repeter}>Répéter</button>
         </>
       )}
     </div>

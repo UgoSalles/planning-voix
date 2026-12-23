@@ -54,6 +54,7 @@ export function enCourt(actions: Action[]): string {
 export function lire(phrase: string, options: { reponses?: Reponses; jourOuvert?: string; planning?: Planning } = {}): string {
   const r = comprendre(phrase, { planning: options.planning ?? PLANNING, aujourdhui: AUJOURDHUI, jourOuvert: options.jourOuvert }, options.reponses);
   if (r.type === 'actions') return enCourt(r.actions);
+  if (r.type === 'ecrirePrenom') return `écrire ${r.prenom}${r.enfantId ? '' : ' (nouveau)'}`;
   if (r.type === 'question') return `? ${r.question.texte} [${r.question.choix.map((c) => c.libelle).join(' / ')}]`;
   return `! ${r.message}`;
 }

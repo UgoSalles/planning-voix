@@ -23,5 +23,7 @@ export type Reponses = Record<string, string>;
 
 export type Resultat =
   | { type: 'actions'; actions: Action[]; notes: string[] }
+  /** Ouvre le champ pour écrire un prénom : celui d'un enfant connu, ou d'un nouveau si `enfantId` manque. */
+  | { type: 'ecrirePrenom'; prenom: string; enfantId?: string }
   | { type: 'question'; question: Question }
   | { type: 'incompris'; message: string };
