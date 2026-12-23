@@ -7,7 +7,7 @@ import { THEMES, appliquerTheme, lireTheme } from './theme';
 
 type Props = {
   planning: Planning; aujourdhui: DateISO; sauvegardeLe: DateISO | undefined; protege: boolean | null;
-  sauvegarde: () => void; remplacer: (planning: Planning, date: DateISO) => void; fermer: () => void;
+  sauvegarde: () => void; remplacer: (planning: Planning, date: DateISO) => void; fermer: () => void; revoirTuto: () => void;
 };
 
 /** Ouvre la feuille de partage de l'iPhone, ou télécharge le fichier ailleurs. Rend faux si la personne renonce. */
@@ -27,7 +27,7 @@ export async function exporter(planning: Planning, aujourdhui: DateISO): Promise
   return true;
 }
 
-export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegarde, remplacer, fermer }: Props) {
+export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegarde, remplacer, fermer, revoirTuto }: Props) {
   const entree = useRef<HTMLInputElement>(null);
   const [aReprendre, setAReprendre] = useState<{ planning: Planning; date: DateISO } | null>(null);
   const [theme, setTheme] = useState(lireTheme);
@@ -78,6 +78,11 @@ export function Reglages({ planning, aujourdhui, sauvegardeLe, protege, sauvegar
               <h2>Enfants</h2>
               <p className="legende">{planning.enfants.map((e) => <Etiquette key={e.id} enfant={e} />)}</p>
               <p className="aide">Dis « Ajoute un enfant, Léo », « Léo s’écrit L, É, O » ou « Supprime Léo ».</p>
+            </section>
+            <section>
+              <h2>Prise en main</h2>
+              <button type="button" className="bouton" onClick={revoirTuto}>Refaire l’essai guidé</button>
+              <p className="aide">Il ne touche pas à ton planning.</p>
             </section>
             <section>
               <h2>Vie privée</h2>
