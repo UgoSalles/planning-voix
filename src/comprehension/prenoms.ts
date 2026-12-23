@@ -47,7 +47,7 @@ const parEcriture = new Map(PRENOMS.map((p) => [sansAccent(p), p]));
 /** « leo » devient « Léo ». Rend undefined si ce n'est pas un prénom courant. */
 export const prenomCourant = (mot: string) => parEcriture.get(sansAccent(mot));
 
-/** Le prénom courant que la dictée a sans doute voulu écrire : « titoine » pour « Titouan », « à Pauline » pour « Apolline ». */
+/** Le prénom courant que la dictée a sans doute voulu écrire : « siméonne » pour « Siméon », « à Pauline » pour « Apolline ». */
 export function prenomEntendu(entendu: string, ecartMax: number): string | undefined {
   const cle = son(entendu);
   let meilleur: { prenom: string; ecart: number } | undefined;
