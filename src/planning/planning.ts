@@ -1,5 +1,5 @@
 import type { DateISO } from './dates';
-import { ajouterJours, intervalle, jourSemaine, lundiDe } from './dates';
+import { ajouterJours, ferie, intervalle, jourSemaine, lundiDe } from './dates';
 import { VERSION, type Action, type Enfant, type Exception, type Moment, type Plage, type Planning } from './types';
 
 export const NOMBRE_COULEURS = 10;
@@ -64,11 +64,15 @@ export function habituel(planning: Planning, enfantId: string, date: DateISO): P
   return retenue?.plages ?? [];
 }
 
+/** Ce qui est prévu sans changement ponctuel : l'horaire habituel, et personne un jour férié. */
+export const attendu = (planning: Planning, enfantId: string, date: DateISO): Plage[] =>
+  (ferie(date) ? [] : habituel(planning, enfantId, date));
+
 export const exceptionDe = (planning: Planning, enfantId: string, date: DateISO): Exception | undefined =>
   planning.exceptions[date]?.[enfantId];
 
 export const plagesDu = (planning: Planning, enfantId: string, date: DateISO): Plage[] =>
-  exceptionDe(planning, enfantId, date)?.plages ?? habituel(planning, enfantId, date);
+  exceptionDe(planning, enfantId, date)?.plages ?? attendu(planning, enfantId, date);
 
 export type Garde = { enfant: Enfant; plages: Plage[] };
 
@@ -149,7 +153,7 @@ export function appliquer(planning: Planning, action: Action): Planning {
       const exceptions = { ...planning.exceptions };
       for (const date of action.dates) {
         const { [action.enfantId]: _ancienne, ...reste } = exceptions[date] ?? {};
-        const inutile = !action.motif && memesPlages(action.plages, habituel(planning, action.enfantId, date));
+        const inutile = !action.motif && memesPlages(action.plages, attendu(planning, action.enfantId, date));
         const jour = inutile
           ? reste
           : { ...reste, [action.enfantId]: { plages: ranger(action.plages), ...(action.motif && { motif: action.motif }) } };

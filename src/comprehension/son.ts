@@ -24,7 +24,7 @@ export function son(brut: string, { enTete = false } = {}): string {
   if (enTete) return cle;
   return cle
     .replace(/([^aeiou])e$/, '$1')
-    .replace(/(?<=.)[tdxsp]$/, '');
+    .replace(/(?<=.)[tdxsp]+$/, '');
 }
 
 // Sons que le moteur confond souvent : les échanger coûte moins cher.

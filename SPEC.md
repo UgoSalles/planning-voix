@@ -48,16 +48,23 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 - Heure ambiguë (« part à 5 heures ») : choisie d'après l'horaire habituel et signalée.
 - **Petite phrase à la place d'une heure**, à l'arrivée ou au départ : « arrive à 8h et part après l'école », « part quand mamie arrive ». Texte libre, jamais choisi dans une liste, 8 mots au plus, gardé tel quel pour cet enfant, un jour ou toutes les semaines. Aucune heure n'est inventée ni demandée à sa place. Dans la vue du jour, la barre s'efface de ce côté et le nombre d'enfants est donné « environ ».
 - « Arrive avant 9h », « part après 17h » : gardés tels quels aussi. Si une heure et une phrase sont dites pour le même moment (« part à 16h30 après l'école »), l'heure est gardée et la phrase signalée.
-- **Vacances de la nounou.** L'utilisatrice s'appelle « Nounou » dans l'appli. « Vacances » ou « congés » avec des dates et aucun enfant nommé (« vacances du 8 au 19 février », « je suis en vacances… », « Nounou est en vacances… ») : toute la période est en vacances, week-ends compris. Sans dates : l'appli les demande. Les horaires des enfants restent enregistrés et reviennent après, ou avec « annule mes vacances » (tout, ou seulement les dates dites).
+- **Vacances de la nounou.** L'utilisatrice s'appelle « Nounou » dans l'appli. « Vacances » ou « congés » avec des dates et aucun enfant nommé (« vacances du 8 au 19 février », « je suis en vacances… », « Nounou est en vacances… ») : toute la période est en vacances. Sans dates : l'appli les demande. Les horaires des enfants restent enregistrés et reviennent après, ou avec « annule mes vacances » (tout, ou seulement les dates dites).
 - « Léo est en vacances… » et « les enfants sont en vacances… » ne concernent que les enfants. « Annule les vacances de Léo » remet ses horaires habituels.
-- Sur une période, un changement d'heures ne touche que les jours où l'enfant vient d'habitude.
+- **Une période ne compte jamais les week-ends ni les jours fériés** (gardes, absences et vacances), sauf si une garde y est prévue ou si on le demande : « week-ends compris », « jours fériés compris », « 7 jours sur 7 », ou la date elle-même (« Léo vient samedi »).
+- Un jour férié (France métropolitaine), les horaires habituels ne s'appliquent pas : l'écran montre « Jour férié ». « Léo vient le 1er janvier » le remplit quand même.
+- **Mois entier** : « tout le mois de janvier », « en janvier », « de janvier à mars », « jusqu'à fin mars », « le mois prochain ». Du premier au dernier jour, rien avant ni après. Avec un horaire complet (« de 8h à 17h »), tous les jours du lundi au vendredi ; avec une seule heure (« arrive à 9h »), les jours où l'enfant vient d'habitude.
+- « Tous les lundis de janvier », « tous les jours jusqu'au 15 mars » : seulement pendant cette période, l'horaire habituel ne change pas.
+- Sur les autres périodes, un changement d'heures ne touche que les jours où l'enfant vient d'habitude.
+- **Parler sans ordre imposé** : le prénom, le jour et les heures viennent dans n'importe quel ordre. Quatre heures à la suite (« 8h45, 9h45, 16h45, 17h45 ») font deux passages. Une troisième heure seule ouvre un second passage, et l'appli demande sa fin.
+- « Sauf le mercredi », « sauf Emma ». « Rajoute » et « aussi » ajoutent un passage sans effacer l'autre.
+- **Retirer** : enlève, supprime, retire, annule, efface, vire, dégage, barre… à toutes les formes (« tu peux l'enlever »). Avec un jour : ce jour est retiré. Un prénom seul : l'enfant est supprimé, après confirmation. « Supprime tous les horaires de Léo » : ses jours habituels. « Supprime tout demain » : tous les enfants ce jour-là. « Annule », « enlève ça » : la dernière modification.
 - « Ne vient pas le matin » garde l'après-midi à partir de 13h ; « pas l'après-midi » garde le matin jusqu'à 12h.
 - « Malade » est noté « absent », sans la raison (pas de donnée de santé).
 - Prénom qui sonne comme celui d'**un seul** enfant enregistré, même écrit autrement (« Mathis » et « Matisse ») : c'est lui, sans question, avec son orthographe, dans toutes les commandes (`prononciation.ts`). Question seulement si plusieurs enfants ressemblent autant au mot entendu, si le mot entendu est un autre prénom courant (« Théo » pour Léo, « Louise » pour Louis) ou s'il ne ressemble à personne.
 - À l'ajout, un mot mal entendu est rapproché d'une liste de 700 prénoms courants (`prenoms.ts`) : « siméonne » donne Siméon.
 - Prénom inconnu : question. Un enfant n'est créé que sur un ordre clair (« ajoute… ») ou une réponse à cette question.
 - Mots non utilisés : montrés dans le récapitulatif.
-- Non géré, et dit clairement : une semaine sur deux, « sauf », les questions (« qui vient demain ? »).
+- Non géré, et dit clairement : une semaine sur deux, les questions (« qui vient demain ? »).
 
 ## Données et vie privée
 - Prénoms et horaires seulement, dans IndexedDB sur le téléphone. Pas de nom de famille : seul le prénom est gardé.
@@ -78,6 +85,9 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 | 23/12/2026 | Un prénom peut être écrit à la main | Demande d'ugo ; remplace « pas de formulaire » du cahier des charges, pour les prénoms seulement |
 | 24/12/2026 | Une petite phrase libre peut remplacer une heure (données en version 2) | Demande d'ugo ; « les heures toujours en chiffres » reste vrai quand une heure est dite |
 | 24/12/2026 | Vacances de la nounou (données en version 3) ; « je suis en vacances » ne marque plus chaque enfant absent | Demande d'ugo |
+| 24/12/2026 | Pas de modèle d'IA sur le téléphone | Essayés sur 46 phrases : Qwen3 0.6B en comprend 29, Gemma 3 1B 9, Gemma 3 270M 3 ; 3 à 6 secondes par phrase et 400 à 800 Mo. Les règles les comprennent toutes, sans attendre |
+| 24/12/2026 | Vocabulaire du planning favorisé dans le moteur vocal (ordres, jours, « demain », « heures ») | « Enlève Léo demain » était entendu « enlève les hauts de mains » |
+| 24/12/2026 | Périodes sans week-ends ni jours fériés, vacances comprises | Demande d'ugo ; remplace « week-ends compris » |
 
 ## Hors périmètre (à proposer, jamais à ajouter sans accord)
 Salaire, contrat, partage avec les parents, notifications.

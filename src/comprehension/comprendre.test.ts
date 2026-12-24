@@ -2,13 +2,16 @@ import { describe, expect, test } from 'vitest';
 import { suite } from '../planning/dates';
 import { appliquerTout } from '../planning/planning';
 import { PLANNING, lire } from './essais';
-import { PHRASES, PHRASES_A_L_AVEUGLE, PHRASES_A_L_AVEUGLE_2, PHRASES_AJOUT, PHRASES_DU_MOTEUR, PHRASES_FIN_VACANCES, PHRASES_LIBRES, PHRASES_VACANCES } from './phrases';
+import { PHRASES, PHRASES_A_L_AVEUGLE, PHRASES_A_L_AVEUGLE_2, PHRASES_AJOUT, PHRASES_DU_MOTEUR, PHRASES_FIN_VACANCES, PHRASES_LIBRES, PHRASES_VACANCES, PHRASES_VRAC } from './phrases';
 
 describe('phrases d’essai', () => {
   test.each(PHRASES)('%s', (phrase, attendu) => { expect(lire(phrase)).toBe(attendu); });
 });
 describe('phrases à l’aveugle', () => {
   test.each([...PHRASES_A_L_AVEUGLE, ...PHRASES_A_L_AVEUGLE_2])('%s', (phrase, attendu) => { expect(lire(phrase)).toBe(attendu); });
+});
+describe('phrases dites en vrac', () => {
+  test.each(PHRASES_VRAC)('%s', (phrase, attendu) => { expect(lire(phrase)).toBe(attendu); });
 });
 describe('transcriptions du moteur vocal', () => {
   test.each(PHRASES_VACANCES)('%s', (phrase, attendu) => { expect(lire(phrase)).toBe(attendu); });

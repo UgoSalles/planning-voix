@@ -88,6 +88,30 @@ function decouper(mot) {
   return pistes[texte.length].map((p) => p.suite);
 }
 
+// Le vocabulaire du planning. Sans lui, « enlève Léo demain » est entendu « enlève les hauts de mains ».
+const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const ORDRES = [
+  'annule', 'annuler', 'enlève', 'enlever', 'supprime', 'supprimer', 'retire', 'retirer', 'efface', 'ajoute', 'rajoute',
+];
+const FORCE_PRENOM = 2.5; // mesuré : au-delà de 3, il entend des prénoms partout
+const FORCE_MOT = 1.5; // mesuré : à 2, les heures sont moins bien entendues
+
+/** Une ligne par découpe : « code :force ». La première force donnée à une découpe est gardée. */
+function motsFavoris(prenoms) {
+  const lignes = new Map();
+  const ajouter = (mot, force, garder = 3) => {
+    for (const suite of decouper(mot).slice(0, garder)) {
+      const code = enCodes(suite);
+      if (!lignes.has(code)) lignes.set(code, force);
+    }
+  };
+  const noms = [...new Set(prenoms.flatMap((p) => p.split(/[ -]/)).filter(Boolean))];
+  const avecMajuscule = (mot) => [mot, mot[0].toUpperCase() + mot.slice(1)];
+  for (const n of noms) { ajouter(n, FORCE_PRENOM); ajouter(n.toLowerCase(), FORCE_PRENOM); }
+  for (const mot of [...ORDRES, 'demain'].flatMap(avecMajuscule).concat(JOURS, 'heures')) ajouter(mot, FORCE_MOT, 2);
+  return [...lignes].map(([code, force]) => `${code} :${force}`).join('\n');
+}
+
 async function charger(prenoms) {
   const attendu = Object.values(FICHIERS).reduce((a, b) => a + b, 0);
   let recu = 0;
@@ -115,9 +139,7 @@ async function charger(prenoms) {
   });
 
   const rien = { encoder: '', decoder: '', model: '' };
-  const prenomsUtiles = [...new Set(
-    prenoms.flatMap((p) => p.split(/[ -]/)).flatMap((p) => [p, p.toLowerCase()]).flatMap(decouper).map(enCodes),
-  )].join('\n');
+  const favoris = motsFavoris(prenoms);
   reconnaisseur = createOnlineRecognizer(self.Module, {
     featConfig: { sampleRate: 16000, featureDim: 80 },
     modelConfig: {
@@ -132,8 +154,8 @@ async function charger(prenoms) {
     rule1MinTrailingSilence: RIEN_ENTENDU,
     rule2MinTrailingSilence: SILENCE_FIN,
     rule3MinUtteranceLength: DUREE_MAX,
-    hotwordsFile: '', hotwordsScore: 2.5, // mesuré : au-delà de 3, il entend des prénoms partout
-    hotwordsBuf: prenomsUtiles, hotwordsBufSize: new TextEncoder().encode(prenomsUtiles).length,
+    hotwordsFile: '', hotwordsScore: FORCE_PRENOM,
+    hotwordsBuf: favoris, hotwordsBufSize: new TextEncoder().encode(favoris).length,
     ctcFstDecoderConfig: { graph: '', maxActive: 3000 },
     ruleFsts: '', ruleFars: '',
   });

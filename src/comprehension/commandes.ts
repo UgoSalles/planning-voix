@@ -48,16 +48,18 @@ export function epeler(texte: string): string | null {
   return propre.length > 1 ? enPrenom(propre) : null;
 }
 
-const DEBUT = "^(?:(?:euh|alors|bon|ben|bah|donc|ok|du coup|en fait|s'il te plait|(?:est-ce que )?tu peux|peux-tu|je veux|je voudrais|il faut)[ ,]+)*";
+const DEBUT = "^(?:(?:euh|non|allez|alors|bon|ben|bah|donc|ok|du coup|en fait|s'il te plait|(?:est-ce que )?tu peux|peux-tu|je veux|je voudrais|il faut|faut|tu vas|tu me|on va|on|je vais|vas-y)[ ,]+)*";
 const FIN = "(?:[ ,]+(?:s'il te plait|merci|stp))?[ .!?]*$";
-const OTER = "(?:supprimer?|effacer?|enlever?|retirer?)(?:[- ]moi)?";
+const OTER = "(?:supprimer?|effacer?|enlever?|retirer?|virer?|degager?|barrer?|rayer?|oter?|desinscri(?:s|re))s?(?:[- ]moi)?";
 const NOM = "([a-z][a-z'-]*[a-z])";
 
 const ANNULER = new RegExp(
-  `${DEBUT}(?:(?:annuler?|defai(?:s|re)|effacer?|supprimer?|enlever?|retirer?)(?:[- ]moi)?(?: (?:ca|tout ca|cela|(?:la|le|ma|mon|les) (?:toute )?(?:dernier(?:e|es|s)?|precedente?)(?: [a-z']+){0,6}|ce que (?:je viens|j'ai)(?: [a-z']+){0,6}|(?:la|cette) (?:modification|modif)|le changement))|annuler?|reviens en arriere|retour en arriere|remets? comme avant)${FIN}`,
+  `${DEBUT}(?:(?:annuler?s?|defai(?:s|re)|${OTER})(?:[- ]moi)?(?: (?:ca|tout ca|cela|(?:la|le|ma|mon|les) (?:toute )?(?:dernier(?:e|es|s)?|precedente?)(?: [a-z']+){0,6}|ce que (?:je viens|j'ai|tu viens|tu as|t'as)(?: [a-z']+){0,6}|(?:la|cette) (?:modification|modif)|le changement))|annuler?(?: tout)?|(?:l')?${OTER}(?: tout)?|revien[st] en arriere|retour en arriere|remets? comme avant)${FIN}`,
 );
 const SUPPRIMER = [
   new RegExp(`${DEBUT}${OTER},? (?:completement |definitivement )?(?:l'enfant |le petit |la petite |le prenom )?${NOM}(?: (?:de la liste|du planning|de l'appli|de l'application|des enfants|completement|definitivement|pour toujours))*${FIN}`),
+  // « Léo, tu peux le supprimer », « Léo faut l'enlever »
+  new RegExp(`${DEBUT}${NOM},? (?:(?:tu (?:peux|vas|dois)|tu|il faut|faut|je veux|on peut|peux-tu)[ ,]+)+(?:me )?(?:le |la |l')${OTER}(?: (?:de la liste|du planning|completement|definitivement))*${FIN}`),
   new RegExp(`${DEBUT}je (?:ne )?garde plus (?:du tout )?${NOM}(?: du tout)?${FIN}`),
 ];
 const ECRIRE = [

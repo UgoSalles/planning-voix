@@ -1,4 +1,4 @@
-import { ajouterJours, dateTitre, jourDuMois, lundiDe, mois, suite, ajouterMois, type DateISO } from '../planning/dates';
+import { ajouterJours, dateTitre, ferie, jourDuMois, lundiDe, mois, suite, ajouterMois, type DateISO } from '../planning/dates';
 import { NOUNOU, enVacances, gardesDu } from '../planning/planning';
 import type { Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
@@ -23,7 +23,7 @@ export function Mois({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
         {jours.map(({ date, gardes, vacances }) => (mois(date) === mois(ancre) ? (
           <button
             key={date} type="button" className={`case${date === aujourdhui ? ' case-actuelle' : ''}${vacances ? ' case-vacances' : ''}`} onClick={() => ouvrirJour(date)}
-            aria-label={`${dateTitre(date)} : ${gardes.map((g) => g.enfant.prenom).join(', ') || (vacances ? 'nounou en vacances' : 'personne')}`}
+            aria-label={`${dateTitre(date)} : ${gardes.map((g) => g.enfant.prenom).join(', ') || (vacances ? 'nounou en vacances' : ferie(date) ? 'jour férié' : 'personne')}`}
           >
             <span className="case-numero">{jourDuMois(date)}</span>
             <span className={`pastilles${gardes.length > 4 ? ' pastilles-serrees' : ''}`}>

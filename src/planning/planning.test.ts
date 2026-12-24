@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { AUJOURDHUI, PLANNING } from '../comprehension/essais';
-import { aujourdhuiParis, intervalle, semaineDe } from './dates';
-import { affluence, appliquer, dateAccueil, gardesDu, plagesDu, plagesEnClair } from './planning';
+import { aujourdhuiParis, ferie, intervalle, jourSemaine, semaineDe } from './dates';
+import { affluence, appliquer, appliquerTout, dateAccueil, gardesDu, plagesDu, plagesEnClair, planningVide } from './planning';
 import { ligneEnClair, recapituler } from './recap';
 import { depuisSauvegarde, migrer, versSauvegarde } from './stockage';
 
@@ -88,4 +88,34 @@ test('le week-end, l’appli ouvre sur la semaine qui arrive', () => {
   const samedi = appliquer(PLANNING, { type: 'changerJours', enfantId: 'leo', dates: ['2027-01-09'], plages: [{ debut: 480, fin: 720 }] });
   expect(dateAccueil(samedi, '2027-01-09')).toBe('2027-01-09');
   expect(dateAccueil(samedi, '2027-01-10')).toBe('2027-01-11');
+});
+
+describe('jours fériés', () => {
+  test('dates fixes et mobiles', () => {
+    expect(ferie('2027-01-01')).toBe('Jour de l’an');
+    expect(ferie('2027-03-29')).toBe('Lundi de Pâques');
+    expect(ferie('2027-05-06')).toBe('Ascension');
+    expect(ferie('2027-05-17')).toBe('Lundi de Pentecôte');
+    expect(ferie('2028-04-17')).toBe('Lundi de Pâques');
+    expect(ferie('2027-01-04')).toBeUndefined();
+  });
+  test('personne un jour férié, sauf si la garde est demandée', () => {
+    const base = appliquerTout(planningVide(), [
+      { type: 'ajouterEnfant', id: 'leo', prenom: 'Léo' },
+      { type: 'changerHabitude', enfantId: 'leo', jours: [1, 2, 3, 4, 5], depuis: '2026-09-01', plages: [{ debut: 480, fin: 1020 }] },
+    ]);
+    expect(gardesDu(base, '2027-01-01')).toHaveLength(0);
+    expect(gardesDu(base, '2027-01-04')).toHaveLength(1);
+    const demandee = appliquerTout(base, [{ type: 'changerJours', enfantId: 'leo', dates: ['2027-01-01'], plages: [{ debut: 480, fin: 1020 }] }]);
+    expect(gardesDu(demandee, '2027-01-01')).toHaveLength(1);
+  });
+  test('un mois entier tient sur une ligne du récapitulatif', () => {
+    const base = appliquerTout(planningVide(), [{ type: 'ajouterEnfant', id: 'leo', prenom: 'Léo' }]);
+    const recap = (jours: number[]) => recapituler(base, [{
+      type: 'changerJours', enfantId: 'leo', plages: [{ debut: 480, fin: 1020 }],
+      dates: intervalle('2027-01-02', '2027-01-31').filter((d) => jours.includes(jourSemaine(d))),
+    }], '2026-12-24').map((l) => l.quand);
+    expect(recap([1, 2, 3, 4, 5])).toEqual(['Du lundi 4 janvier 2027 au vendredi 29 janvier 2027']);
+    expect(recap([1, 4])).toEqual(['Lundis et jeudis, du 4 janvier 2027 au 28 janvier 2027']);
+  });
 });

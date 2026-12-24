@@ -1,4 +1,4 @@
-import { enumerer, type DateISO } from '../planning/dates';
+import { enumerer, ferie, type DateISO } from '../planning/dates';
 import { NOUNOU, aUnePhrase, affluence, enVacances, exceptionDe, gardesDu, habituel, heureEnClair, placeDebut, placeFin, plageEnClair, plagesDu, plagesEnClair } from '../planning/planning';
 import type { Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
@@ -42,7 +42,7 @@ export function Jour({ planning, date }: { planning: Planning; date: DateISO }) 
 
   return (
     <div className="detail">
-      {gardes.length === 0 ? <><p className="detail-vide">Personne ce jour-là</p>{notes}</> : (
+      {gardes.length === 0 ? <><p className="detail-vide">{ferie(date) ? `Jour férié : ${ferie(date)}` : 'Personne ce jour-là'}</p>{notes}</> : (
         <>
           <section className="frise" aria-label="Frise de la journée">
             <div className="frise-heures" aria-hidden="true">
