@@ -46,6 +46,7 @@ export function enCourt(actions: Action[]): string {
       case 'changerHabitude':
         return `${noms.get(a.enfantId)} ${a.jours.map((j) => ['lu', 'ma', 'me', 'je', 've', 'sa', 'di'][j - 1]).join('+')} ${plagesEnClair(a.plages)}`
           + (a.depuis === AUJOURDHUI ? '' : ` dès ${court(a.depuis)}`);
+      case 'changerVacances': return `Nounou ${dates(a.dates)} ${a.enVacances ? 'vacances' : 'travaille'}`;
       case 'annuler': return 'annuler';
     }
   }).join(' | ');

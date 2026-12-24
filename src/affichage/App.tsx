@@ -40,7 +40,7 @@ function semaineTitre(ancre: DateISO): string {
 
 /** Où aller pour voir le changement : la première date touchée. */
 function premiereDate(actions: Action[]): DateISO | undefined {
-  return actions.flatMap((a) => (a.type === 'changerJours' ? a.dates : a.type === 'changerHabitude' ? suite(a.depuis, 7).filter((d) => a.jours.includes(jourSemaine(d))).slice(0, 1) : [])).sort()[0];
+  return actions.flatMap((a) => (a.type === 'changerJours' || a.type === 'changerVacances' ? a.dates : a.type === 'changerHabitude' ? suite(a.depuis, 7).filter((d) => a.jours.includes(jourSemaine(d))).slice(0, 1) : [])).sort()[0];
 }
 
 const etatVide = (): Etat => ({ planning: planningVide(), historique: [] });

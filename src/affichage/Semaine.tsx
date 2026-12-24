@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { JOURS, dateTitre, jourDuMois, jourSemaine, semaineDe, type DateISO } from '../planning/dates';
-import { aUnePhrase, exceptionDe, gardesDu, habituel, plageEnClair, type Garde } from '../planning/planning';
+import { NOUNOU, aUnePhrase, enVacances, exceptionDe, gardesDu, habituel, plageEnClair, type Garde } from '../planning/planning';
 import type { Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
 import { hauteurJour, nombreLignes, repartir } from './repartir';
@@ -44,7 +44,8 @@ export function Semaine({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
     .map((date) => ({
       date,
       gardes: gardesDu(planning, date),
-      enVacances: planning.enfants.filter((e) => exceptionDe(planning, e.id, date)?.motif && habituel(planning, e.id, date).length),
+      nounouAbsente: enVacances(planning, date),
+      absents: planning.enfants.filter((e) => exceptionDe(planning, e.id, date)?.motif && habituel(planning, e.id, date).length),
     }))
     // Le week-end n'apparaît que s'il y a une garde.
     .filter(({ date, gardes }) => jourSemaine(date) <= 5 || gardes.length > 0), [planning, ancre]);
@@ -60,15 +61,15 @@ export function Semaine({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
 
   return (
     <div className={`semaine${defile ? ' semaine-defile' : ''}`} ref={cadre} style={mesures as React.CSSProperties}>
-      {jours.map(({ date, gardes, enVacances }, i) => {
+      {jours.map(({ date, gardes, nounouAbsente, absents }, i) => {
         const jour = places[i] as (typeof places)[number];
         const { lignes, doubles, reste } = jour;
         const estAujourdhui = date === aujourdhui;
         return (
           <button
-            key={date} type="button" className={`jour${estAujourdhui ? ' jour-actuel' : ''}`} style={{ minHeight: hauteurJour(nombreLignes(jour), reglage) }}
+            key={date} type="button" className={`jour${estAujourdhui ? ' jour-actuel' : ''}${nounouAbsente ? ' jour-vacances' : ''}`} style={{ minHeight: hauteurJour(nombreLignes(jour), reglage) }}
             onClick={() => ouvrirJour(date)}
-            aria-label={`${dateTitre(date)}${estAujourdhui ? ', aujourd’hui' : ''} : ${gardes.map((g) => `${g.enfant.prenom} ${horaires(g)}`).join(', ') || 'personne'}`}
+            aria-label={`${dateTitre(date)}${estAujourdhui ? ', aujourd’hui' : ''} : ${gardes.map((g) => `${g.enfant.prenom} ${horaires(g)}`).join(', ') || (nounouAbsente ? 'nounou en vacances' : 'personne')}`}
           >
             <span className="jour-date">
               <span className="jour-nom">{(JOURS[jourSemaine(date) - 1] as string).slice(0, 3)}.</span>
@@ -86,7 +87,8 @@ export function Semaine({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
                 </span>
               ))}
               {reste > 0 && <span className="garde-reste">+{reste}</span>}
-              {gardes.length === 0 && <span className="personne">Personne{enVacances.length > 0 && ', vacances'}</span>}
+              {nounouAbsente ? <span className="vacances">{NOUNOU} en vacances</span>
+                : gardes.length === 0 && <span className="personne">Personne{absents.length > 0 && ', vacances'}</span>}
             </span>
           </button>
         );

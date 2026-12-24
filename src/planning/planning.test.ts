@@ -53,7 +53,18 @@ describe('sauvegarde', () => {
     expect(depuisSauvegarde(versSauvegarde(PLANNING, AUJOURDHUI))).toEqual({ planning: PLANNING, date: AUJOURDHUI });
   });
   test('un planning de la version 1 garde toutes ses heures', () => {
-    expect(migrer({ ...PLANNING, version: 1 })).toEqual(PLANNING);
+    const { vacances: _pasEncore, ...ancien } = PLANNING;
+    expect(migrer({ ...ancien, version: 1 })).toEqual(PLANNING);
+    expect(migrer({ ...ancien, version: 2 })).toEqual(PLANNING);
+  });
+  test('vacances de la nounou : personne ces jours-là, et tout revient quand on les annule', () => {
+    const dates = intervalle('2027-01-11', '2027-01-15');
+    const p = appliquer(PLANNING, { type: 'changerVacances', dates, enVacances: true });
+    expect(dates.flatMap((d) => gardesDu(p, d))).toEqual([]);
+    expect(gardesDu(p, '2027-01-18')).toEqual(gardesDu(PLANNING, '2027-01-18'));
+    expect(appliquer(p, { type: 'changerVacances', dates, enVacances: false })).toEqual(PLANNING);
+    const [ligne] = recapituler(PLANNING, [{ type: 'changerVacances', dates, enVacances: true }], AUJOURDHUI);
+    expect(ligne && ligneEnClair(ligne)).toBe('Du lundi 11 janvier au vendredi 15 janvier : Nounou, en vacances');
   });
   test('une petite phrase est gardée telle quelle, et reprise d’une sauvegarde', () => {
     const plages = [{ debut: 480, fin: 'après l’école' }];

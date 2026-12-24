@@ -1,6 +1,6 @@
 import type { DateISO } from './dates';
 import { JOURS, ajouterJours, dateEnClair, dateTitre, enumerer, periodeEnClair } from './dates';
-import { appliquer, habituel, memesPlages, plagesDu, plagesEnClair } from './planning';
+import { NOUNOU, appliquer, enVacances, gardesDu, habituel, memesPlages, plagesDu, plagesEnClair } from './planning';
 import type { Action, Plage, Planning } from './types';
 
 /** Une ligne du récapitulatif : « Mercredi 13 janvier : Léo, 8h–17h devient 9h–16h30 ». */
@@ -14,7 +14,8 @@ export type LigneRecap = {
   danger?: boolean;
 };
 
-function groupes(dates: DateISO[]): [DateISO, DateISO][] {
+/** Les dates qui se suivent, réunies en périodes. */
+export function groupes(dates: DateISO[]): [DateISO, DateISO][] {
   const resultat: [DateISO, DateISO][] = [];
   for (const d of [...dates].sort()) {
     const dernier = resultat.at(-1);
@@ -26,6 +27,8 @@ function groupes(dates: DateISO[]): [DateISO, DateISO][] {
 
 const joursEnClair = (jours: number[]) => `Tous les ${enumerer([...jours].sort().map((j) => `${JOURS[j - 1]}s`))}`;
 const etat = (plages: Plage[], motif?: string) => (plages.length ? plagesEnClair(plages) : motif ? `absent (${motif})` : 'absent');
+
+export const COULEUR_NOUNOU = -1;
 
 function decrire(planning: Planning, action: Action, aujourdhui: DateISO): LigneRecap[] {
   const enfant = 'enfantId' in action ? planning.enfants.find((e) => e.id === action.enfantId) : undefined;
@@ -49,7 +52,8 @@ function decrire(planning: Planning, action: Action, aujourdhui: DateISO): Ligne
     }
     case 'changerJours':
       return groupes(action.dates).flatMap(([debut, fin]): LigneRecap[] => {
-        const passe = debut < aujourdhui ? 'Cette date est déjà passée.' : undefined;
+        const passe = debut < aujourdhui ? 'Cette date est déjà passée.'
+          : action.plages.length && action.dates.some((d) => d >= debut && d <= fin && enVacances(planning, d)) ? 'La nounou est en vacances à cette date.' : undefined;
         if (debut === fin) {
           const avant = plagesDu(planning, action.enfantId, debut);
           const pareil = memesPlages(avant, action.plages);
@@ -80,6 +84,16 @@ function decrire(planning: Planning, action: Action, aujourdhui: DateISO): Ligne
         note: action.depuis > aujourdhui ? `À partir du ${dateEnClair(action.depuis, aujourdhui)}.` : 'Dès aujourd’hui.',
       }];
     }
+    case 'changerVacances':
+      return groupes(action.dates).map(([debut, fin]): LigneRecap => {
+        const n = action.dates.filter((d) => d >= debut && d <= fin && gardesDu(planning, d).length).length;
+        const note = !action.enVacances ? 'Les enfants reviennent comme prévu.'
+          : n ? `${n} jour${n > 1 ? 's' : ''} de garde en moins. Les horaires des enfants sont gardés pour après.` : '';
+        return {
+          quand: debut === fin ? dateTitre(debut, aujourdhui) : periodeEnClair(debut, fin, aujourdhui),
+          prenom: NOUNOU, couleur: COULEUR_NOUNOU, apres: action.enVacances ? 'en vacances' : 'plus en vacances', ...(note && { note }),
+        };
+      });
     case 'annuler':
       return [];
   }

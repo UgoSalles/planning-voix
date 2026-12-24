@@ -2,13 +2,14 @@
 // Quand il manque quelque chose, elle rend une question ; la réponse est ajoutée et la phrase relue en entier.
 
 import {
-  JOURS, ajouterJours, dateEnClair, intervalle, jourSemaine, lundiDe, periodeEnClair, suite, type DateISO,
+  JOURS, MOIS, ajouterJours, dateEnClair, intervalle, jourSemaine, lundiDe, periodeEnClair, suite, type DateISO,
 } from '../planning/dates';
-import { appliquer, gardesDu, habituel, heureEnClair, memesPlages, nouvelId, placeDebut, placeFin, plagesDu, plagesEnClair, ranger } from '../planning/planning';
+import { NOUNOU, appliquer, gardesDu, habituel, heureEnClair, memesPlages, nouvelId, placeDebut, placeFin, plagesDu, plagesEnClair, ranger } from '../planning/planning';
+import { groupes as enPeriodes } from '../planning/recap';
 import type { Action, Enfant, Moment, Plage, Planning } from '../planning/types';
 import { Demande, Echec, finDePeriode, lireReponseDate, placer, placerPeriode, prochainJour, type Repere } from './calendrier';
 import { enPrenom, lireCommande } from './commandes';
-import { decouper, lireMoment, prenomsProches, type Heure, type HeureChiffree, type Jeton, type RefDate, type Sens } from './jetons';
+import { aplatir, decouper, lireMoment, prenomsProches, type Heure, type HeureChiffree, type Jeton, type RefDate, type Sens } from './jetons';
 import { prenomCourant } from './prenoms';
 import { memePrenom } from './prononciation';
 import { sansAccent } from './son';
@@ -19,6 +20,9 @@ type HeureDite = { heure: Heure; sens?: Sens | undefined };
 type Proposition = {
   enfants: string[];
   tous: boolean;
+  nounou: boolean;
+  /** « annule », « ne… plus » : ce qui suit est retiré. */
+  retrait: boolean;
   dates: RefDate[];
   periodes: { de: RefDate; a: RefDate }[];
   semaine?: 'cette' | 'prochaine';
@@ -37,7 +41,7 @@ type Proposition = {
 };
 
 const nouvelle = (): Proposition => ({
-  enfants: [], tous: false, dates: [], periodes: [], plages: [], heures: [], remplace: null, aussi: false, moments: [], verbe: false,
+  enfants: [], tous: false, nounou: false, retrait: false, dates: [], periodes: [], plages: [], heures: [], remplace: null, aussi: false, moments: [], verbe: false,
 });
 const aUnQuand = (p: Proposition) =>
   p.dates.length > 0 || p.periodes.length > 0 || p.semaine !== undefined || p.habitude !== undefined || p.depuis !== undefined || p.jusque !== undefined;
@@ -49,12 +53,16 @@ const estPhrase = (h: Heure): h is { phrase: string } => 'phrase' in h;
 const aEnClair = (m: Moment) => (typeof m === 'string' ? m : `à ${heureEnClair(m)}`);
 const enOrdre = (debut: Moment, fin: Moment) => typeof debut === 'string' || typeof fin === 'string' || debut < fin;
 
+const aUnSujet = (p: Proposition) => p.enfants.length > 0 || p.tous || p.nounou;
+const DATES_VACANCES = 'Dis-moi aussi les dates, par exemple : « Vacances du 8 au 19 février ».';
+
 const LONGUES = /^(?:matin|soir)$/;
 const uniques = <T,>(liste: T[]) => [...new Set(liste)];
 
 class Lecture {
   readonly notes: string[] = [];
   readonly actions: Action[] = [];
+  private texte = '';
   saisie?: Extract<Resultat, { type: 'ecrirePrenom' }>;
   readonly repere: Repere;
   planning: Planning;
@@ -115,7 +123,11 @@ class Lecture {
   }
 
   lire(texte: string) {
-    const commande = lireCommande(texte, this.planning.enfants);
+    // « Ajoute des vacances », « supprime mes congés » : pas un prénom.
+    const deVacances = /(?:^|[^a-z])(?:vacances|conges?)(?![a-z])/.test(aplatir(texte)) && !/enfant/i.test(texte);
+    if (deVacances) texte = moisEntier(texte);
+    this.texte = texte;
+    const commande = deVacances ? null : lireCommande(texte, this.planning.enfants);
     let reste = texte;
     let sujet: string | undefined;
     if (commande) {
@@ -174,7 +186,7 @@ class Lecture {
     const utiles = jetons.filter((j) => j.t !== 'separateur');
     const impossible = jetons.find((j) => j.t === 'impossible');
     if (impossible?.t === 'impossible') throw new Echec(impossible.texte);
-    const unConnu = sujet !== undefined || jetons.some((j) => j.t === 'enfant' || j.t === 'tous');
+    const unConnu = sujet !== undefined || jetons.some((j) => j.t === 'enfant' || j.t === 'tous' || j.t === 'nounou');
     if (!utiles.some((j) => j.t !== 'mot') && !this.actions.length) throw new Echec('Je n’ai pas compris.');
 
     const ignores: string[] = [];
@@ -210,10 +222,11 @@ class Lecture {
     /** Un nouveau « quand » après un fait déjà daté : même enfant, autre fait. */
     const nouveauQuand = () => {
       if (!aUnQuand(p) || !aUnFait(p)) return;
-      const { enfants, tous } = p;
+      const { enfants, tous, nounou } = p;
       fermer();
       p.enfants = [...enfants];
       p.tous = tous;
+      p.nounou = nounou;
     };
 
     for (const [i, j] of jetons.entries()) {
@@ -225,7 +238,7 @@ class Lecture {
           const id = j.t === 'enfant' ? j.id : undefined;
           if (id && p.remplace && !p.remplace.length) { p.remplace.push(id); break; }
           if (id && corrige && p.enfants.length) { p.enfants[p.enfants.length - 1] = id; break; }
-          if (aUnFait(p) && !(p.remplace && !p.enfants.length) && (p.enfants.length || p.tous)) {
+          if (aUnFait(p) && !(p.remplace && !p.enfants.length) && aUnSujet(p)) {
             // « Léo part à 16h, demain Emma ne vient pas » : la date juste avant Emma est à elle.
             const juste = jetons[i - 1];
             const deplacee = juste?.t === 'date' ? p.dates.pop() : undefined;
@@ -236,6 +249,10 @@ class Lecture {
           else if (!p.enfants.includes(id)) p.enfants.push(id);
           break;
         }
+        case 'nounou':
+          if (aUnFait(p) && aUnSujet(p)) fermer();
+          p.nounou = true;
+          break;
         case 'date':
           if (corrige && p.dates.length) { p.dates[p.dates.length - 1] = j.ref; break; }
           if (p.habitude && j.ref.jour && !j.ref.numero && !aUnFait(p)) { p.habitude.push(j.ref.jour); break; }
@@ -295,14 +312,14 @@ class Lecture {
     liste.push(p);
     for (const x of liste) this.garderUneSeule(x);
 
-    const faits = liste.filter((x) => x.enfants.length || x.tous || aUnQuand(x) || aUnFait(x) || x.verbe);
-    if (retrait) for (const x of faits) if (!x.absence) { x.absence = { definitif: false }; }
+    const faits = liste.filter((x) => aUnSujet(x) || aUnQuand(x) || aUnFait(x) || x.verbe);
+    if (retrait) for (const x of faits) { x.retrait = true; x.absence ??= { definitif: false }; }
 
     // Ce qui n'est pas redit vient du fait précédent ; une date dite à la fin vaut aussi pour le début.
     faits.forEach((x, i) => {
       const avant = faits[i - 1];
       if (!avant) return;
-      if (!x.enfants.length && !x.tous) { x.enfants = avant.enfants; x.tous = avant.tous; }
+      if (!aUnSujet(x)) { x.enfants = avant.enfants; x.tous = avant.tous; x.nounou = avant.nounou; }
       if (!aUnQuand(x)) copierQuand(avant, x);
       else {
         if (avant.habitude !== undefined && x.dates.length && x.dates.every((d) => d.jour && !d.numero && !d.semaine)) {
@@ -322,7 +339,7 @@ class Lecture {
       const x = faits[i] as Proposition;
       const apres = faits[i + 1] as Proposition;
       if (!aUnQuand(x)) copierQuand(apres, x);
-      if (!x.enfants.length && !x.tous && aUnFait(x)) { x.enfants = apres.enfants; x.tous = apres.tous; }
+      if (!aUnSujet(x) && aUnFait(x)) { x.enfants = apres.enfants; x.tous = apres.tous; x.nounou = apres.nounou; }
     }
     return faits;
   }
@@ -642,6 +659,13 @@ class Lecture {
   // ————— Changements —————
 
   private appliquer(p: Proposition, i: number) {
+    if (p.absence?.motif) {
+      if (!p.enfants.length && !p.tous) { this.vacancesNounou(p, i); return; }
+      if (p.retrait) { this.finirVacances(p, i); return; }
+    } else if (p.nounou && !p.enfants.length) {
+      if (!p.absence) throw new Echec(`Pour la nounou, je note seulement les vacances. ${DATES_VACANCES}`);
+      p.tous = true;
+    }
     if (!p.enfants.length && !p.tous) {
       if (!aUnFait(p) && !p.verbe) throw new Echec('Je n’ai pas compris ce qui change.');
       const { enfants } = this.planning;
@@ -660,6 +684,73 @@ class Lecture {
     if ('jours' in quand) this.changerHabitude(p, i, quand.jours, quand.depuis);
     else if (p.remplace) this.remplacer(p, i, quand.dates);
     else this.changerDates(p, i, quand.dates, quand.large);
+  }
+
+  /** Toute la période, week-ends compris. Les horaires des enfants ne sont pas touchés. */
+  private vacancesNounou(p: Proposition, i: number) {
+    const { aujourdhui } = this.contexte;
+    if (p.heures.length || p.plages.length) throw new Echec('J’ai entendu des vacances et des heures. Dis-le en deux phrases.');
+    const { vacances } = this.planning;
+    let dates: DateISO[];
+    if (p.retrait && !aUnQuand(p)) dates = this.periodeAVenir(vacances, i);
+    else if (!aUnQuand(p)) throw new Echec(DATES_VACANCES);
+    else if (p.retrait && p.depuis) {
+      const debut = p.depuis === 'maintenant' ? aujourdhui : placer(p.depuis, this.repere);
+      dates = vacances.filter((d) => d >= debut);
+    } else dates = this.duree(p) ?? this.datesDe(p, i);
+    if (p.retrait) {
+      dates = dates.filter((d) => vacances.includes(d));
+      if (!dates.length) throw new Echec(`${NOUNOU} n’est pas en vacances à ces dates.`);
+    }
+    this.faire({ type: 'changerVacances', dates, enVacances: !p.retrait });
+  }
+
+  private datesDe(p: Proposition, i: number): DateISO[] {
+    const quand = this.quand(p, i);
+    if ('jours' in quand) throw new Echec(DATES_VACANCES);
+    return quand.dates;
+  }
+
+  /** « une semaine de vacances à partir du 8 février » */
+  private duree(p: Proposition): DateISO[] | null {
+    const m = /(?:^|[^a-z])(?<!dans )(une|\d+) (semaine|jour)s?(?![a-z])/.exec(aplatir(this.texte));
+    const depart = p.depuis && p.depuis !== 'maintenant' ? p.depuis : p.dates.length === 1 && !p.jusque ? p.dates[0] : undefined;
+    if (!m || !depart || p.periodes.length) return null;
+    return suite(placer(depart, this.repere), (m[1] === 'une' ? 1 : Number(m[1])) * (m[2] === 'semaine' ? 7 : 1));
+  }
+
+  /** « annule mes vacances » : celles à venir, ou une question s'il y en a plusieurs. */
+  private periodeAVenir(vacances: DateISO[], i: number): DateISO[] {
+    const { aujourdhui } = this.contexte;
+    const aVenir = vacances.filter((d) => d >= aujourdhui);
+    const periodes = enPeriodes(aVenir);
+    if (!periodes.length) throw new Echec('Il n’y a pas de vacances à venir.');
+    if (periodes.length === 1) return aVenir;
+    const debut = this.demander({
+      cle: `vacances:${i}`, texte: 'Quelles vacances ?',
+      choix: periodes.map(([a, b]) => ({ valeur: a, libelle: a === b ? dateEnClair(a, aujourdhui) : periodeEnClair(a, b, aujourdhui) })),
+    });
+    const [a, b] = periodes.find(([x]) => x === debut) ?? [debut, debut];
+    return aVenir.filter((d) => d >= a && d <= b);
+  }
+
+  /** « annule les vacances de Léo » : ses horaires habituels reviennent. */
+  private finirVacances(p: Proposition, i: number) {
+    const dites = aUnQuand(p) ? this.datesDe(p, i) : null;
+    for (const enfant of this.planning.enfants.filter((e) => p.tous || p.enfants.includes(e.id))) {
+      const siennes = Object.keys(this.planning.exceptions).sort()
+        .filter((d) => this.planning.exceptions[d]?.[enfant.id]?.motif && (dites ? dites.includes(d) : d >= this.contexte.aujourdhui));
+      if (!siennes.length && !p.tous) throw new Echec(`${enfant.prenom} n’est pas en vacances.`);
+      const parHoraire = new Map<string, { plages: Plage[]; dates: DateISO[] }>();
+      for (const d of siennes) {
+        const plages = habituel(this.planning, enfant.id, d);
+        const groupe = parHoraire.get(plagesEnClair(plages)) ?? { plages, dates: [] };
+        groupe.dates.push(d);
+        parHoraire.set(plagesEnClair(plages), groupe);
+      }
+      for (const g of parHoraire.values()) this.faire({ type: 'changerJours', enfantId: enfant.id, ...g });
+    }
+    if (!this.actions.length) throw new Echec('Il n’y a pas de vacances à venir.');
   }
 
   private changerHabitude(p: Proposition, i: number, joursDits: number[] | null, depuis: DateISO) {
@@ -751,6 +842,12 @@ class Lecture {
     }
   }
 }
+
+/** « vacances en août » : du 1er au dernier jour du mois. */
+const moisEntier = (texte: string) => texte.replace(
+  new RegExp(`(?<![\\p{L}\\d])(?:(?:tout )?(?:le |au )?mois d(?:e |['’])|en |tout )(${MOIS.join('|')})(?!\\p{L})`, 'iu'),
+  (_, nom: string) => `du 1er ${nom} au ${new Date(Date.UTC(2027, MOIS.findIndex((x) => x === nom.toLowerCase()) + 1, 0)).getUTCDate()} ${nom}`,
+);
 
 /** La partie d'un passage entre deux heures. Une phrase reste telle quelle si elle tombe dedans. */
 function couper(p: Plage, de: number, a: number): Plage[] {

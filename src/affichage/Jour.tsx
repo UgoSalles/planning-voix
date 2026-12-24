@@ -1,10 +1,11 @@
 import { enumerer, type DateISO } from '../planning/dates';
-import { aUnePhrase, affluence, exceptionDe, gardesDu, habituel, heureEnClair, placeDebut, placeFin, plageEnClair, plagesDu, plagesEnClair } from '../planning/planning';
+import { NOUNOU, aUnePhrase, affluence, enVacances, exceptionDe, gardesDu, habituel, heureEnClair, placeDebut, placeFin, plageEnClair, plagesDu, plagesEnClair } from '../planning/planning';
 import type { Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
 import { couleur } from './couleurs';
 
 export function Jour({ planning, date }: { planning: Planning; date: DateISO }) {
+  if (enVacances(planning, date)) return <div className="detail"><p className="detail-vide vacances">{NOUNOU} en vacances</p></div>;
   const gardes = gardesDu(planning, date);
   const remarques = planning.enfants.flatMap((enfant) => {
     const exception = exceptionDe(planning, enfant.id, date);

@@ -22,7 +22,7 @@ export function FinTuto({ terminer }: { terminer: () => void }) {
       <p>Tu peux aussi dire :</p>
       <ul className="tuto-phrases">
         <li>« Emma ne vient pas vendredi »</li>
-        <li>« Léo est en vacances du 8 au 19 février »</li>
+        <li>« Je suis en vacances du 8 au 19 février »</li>
         <li>« Jeudi, Tom de 7h30 à 8h30 et de 16h30 à 18h30 »</li>
         <li>« Supprime Tom »</li>
       </ul>

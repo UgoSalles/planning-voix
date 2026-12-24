@@ -12,13 +12,15 @@ export type Habitude = { enfantId: string; jour: number; depuis: DateISO; plages
 /** Ce qui remplace l'horaire habituel à une date. Aucune plage = absent. */
 export type Exception = { plages: Plage[]; motif?: 'vacances' };
 
-export const VERSION = 2;
+export const VERSION = 3;
 export type Planning = {
   version: typeof VERSION;
   enfants: Enfant[];
   habitudes: Habitude[];
   /** Par date, puis par enfant. */
   exceptions: Record<DateISO, Record<string, Exception>>;
+  /** Jours de vacances de la nounou. Les horaires des enfants restent enregistrés dessous. */
+  vacances: DateISO[];
 };
 
 /** Ce que la compréhension demande au planning. Les enfants à créer ont déjà leur identifiant. */
@@ -28,4 +30,5 @@ export type Action =
   | { type: 'supprimerEnfant'; enfantId: string }
   | { type: 'changerJours'; enfantId: string; dates: DateISO[]; plages: Plage[]; motif?: 'vacances' }
   | { type: 'changerHabitude'; enfantId: string; jours: number[]; depuis: DateISO; plages: Plage[] }
+  | { type: 'changerVacances'; dates: DateISO[]; enVacances: boolean }
   | { type: 'annuler' };
