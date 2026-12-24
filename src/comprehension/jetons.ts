@@ -19,7 +19,9 @@ export type RefDate = {
   /** « le lundi » : un seul lundi, ou tous ? */
   article?: boolean;
 };
-export type Heure = { minutes: number; moment?: 'matin' | 'soir' };
+export type HeureChiffree = { minutes: number; moment?: 'matin' | 'soir' };
+/** Une heure, ou une petite phrase libre à sa place (« après l’école »). */
+export type Heure = HeureChiffree | { phrase: string };
 export type Sens = 'arrivee' | 'depart';
 
 export type Jeton =
@@ -31,9 +33,9 @@ export type Jeton =
   | { t: 'habitude'; jours: number[] | null }
   | { t: 'depuis'; ref?: RefDate }
   | { t: 'jusque'; ref: RefDate }
-  | { t: 'plage'; debut: Heure; fin: Heure }
+  | { t: 'plage'; debut: HeureChiffree; fin: HeureChiffree }
   | { t: 'heure'; heure: Heure; sens?: Sens }
-  | { t: 'ancienne'; heure: Heure }
+  | { t: 'ancienne'; heure: HeureChiffree }
   | { t: 'decalage'; minutes: number | null; signe: 1 | -1; sens?: Sens }
   | { t: 'verbe'; sens?: Sens }
   | { t: 'absence'; motif?: 'vacances'; definitif?: boolean }
@@ -56,7 +58,7 @@ const NOMS_MOIS = MOIS.map(sansAccent);
 const NUM = '(1er|premier|\\d{1,2})(?![\\dh])';
 const FIN = '(?![a-z0-9])';
 
-const heureDe = (h?: string, m?: string, quand?: string): Heure => ({
+const heureDe = (h?: string, m?: string, quand?: string): HeureChiffree => ({
   minutes: Number(h) * 60 + Number(m ?? 0),
   ...(quand && { moment: quand === 'matin' ? 'matin' : 'soir' }),
 });
@@ -235,11 +237,90 @@ export function prenomsProches(mot: string, enfants: Enfant[]): Enfant[] {
 }
 export const prenomProche = (mot: string, enfants: Enfant[]): Enfant | undefined => prenomsProches(mot, enfants)[0];
 
+/** Une réponse à « à quelle heure ? » : une heure, ou une petite phrase. */
+export const lireMoment = (reponse: string): Heure | undefined =>
+  [reponse, `part ${reponse}`].flatMap((t) => decouper(t, [])).find((j) => j.t === 'heure')?.heure;
+
 const DU_AU = colle("(?:du|de|d'|entre) ?(?:le )?");
 const AU = colle(" ?(?:au|a|jusqu'au|jusqu'a|et) (?:le )?");
 const DEPUIS = colle("(?:a partir d[eu']|a compter d[eu']|des|depuis) ?(?:le )?");
 const JUSQUE = colle("jusqu'(?:au|a) (?:le )?");
 const MOT = /[\p{L}]+(?:-[\p{L}]+)*/uy;
+
+// ————— Petite phrase libre à la place d'une heure : « part après l'école », « part quand mamie arrive » —————
+
+/** Ces mots annoncent un moment, où qu'ils soient dans la phrase. */
+const ANNONCE = "(?:juste |un peu |tout de suite )?(?:avant|apres|pendant|durant|quand|lorsqu[e']|aussitot|une fois qu[e']|des(?: que| qu')?|au moment|a la (?:fin|sortie)|a l'heure d(?:e|u|es)|en (?:debut|fin|milieu|cours) d[e'])";
+const JUSQU_A = "jusqu'(?:a|au|aux)";
+const PHRASE_SURE = colle(`(?:a )?(?:${ANNONCE}|${JUSQU_A})(?:(?<=')|${FIN})`);
+/** Ceux-ci seulement juste après « arrive » ou « part » : ailleurs, ils ne disent rien de l'heure. */
+const PHRASE_SUIVANT_VERBE = colle(`(?:avec|sans|chez|vers|dans|a|au|aux|en|par|sur|pour)${FIN}`);
+const VERBE_NET = /(?:^|[^a-z])(?:arriv\w+|(?:re)?part\w*|s'en va|s'en ira|quitte\w*|sort|chercher|recuperer|(?:chercher|recuperer) [^ ,]+)[ ,]+$/;
+const ARRIVE_AVANT = /(?:^|[^a-z])arriv\w+ $/;
+const PART_APRES = /(?:^|[^a-z])(?:re)?part\w* $/;
+const PAS_UN_MOMENT = /^(?:a|au|chez|pour) (?:(?:la |ma |l')?(?:maison|cause|heure|place)|moi|nous|toi|vous)\b/;
+const MOTS_PHRASE_MAX = 8;
+/** Mots qui ne terminent pas une phrase, et politesses. */
+const FIN_VIDE = /(?:^|[ ,'])(?:le|la|les|l|un|une|des|du|de|d|a|au|aux|en|et|que|qu|qui|il|elle|on|ce|c|est|son|sa|ses|pour|euh|stp|merci|s'il te plait|voila|donc|alors|quand|avant|apres|pendant)$/;
+const LIAISON = colle("et (?=(?:l'|la |le |les |son |sa |ses |du |de |d'))");
+
+/** `jeton` reconnaît ce qui suit : une date, une heure ou un autre enfant terminent la phrase. */
+function lirePhrase(texte: string, plat: string, i: number, precedent: Jeton | undefined, jeton: (i: number) => { types: Jeton['t'][]; fin: number } | null):
+  { phrase: string; sens?: Sens; fin: number } | null {
+  const lire = (motif: RegExp, k: number) => { motif.lastIndex = k; return motif.exec(plat)?.[0] ?? ''; };
+  const sure = lire(PHRASE_SURE, i);
+  // « des » sans accent est un article, pas « dès ».
+  if (/^(?:a )?des\b/.test(sure) && !/^(?:à )?dès/i.test(texte.slice(i))) return null;
+  const apresDe = precedent?.t === 'heure' && /(?:de|d'|entre) ?\d{1,2}h\d* $/.test(plat.slice(0, i));
+  const suivant = !sure && (VERBE_NET.test(plat.slice(0, i)) || (apresDe && /^au?\b/.test(plat.slice(i)))) && !PAS_UN_MOMENT.test(plat.slice(i));
+  const annonce = sure || (suivant ? lire(PHRASE_SUIVANT_VERBE, i) : '');
+  if (!annonce) return null;
+
+  let fin = i + annonce.length;
+  let contenu = 0;
+  let mots = annonce.split(' ').length;
+  const avecVerbe = /quand|lorsqu|que$|qu'$/.test(annonce);
+  while (fin < plat.length && mots < MOTS_PHRASE_MAX) {
+    const espace = /^[ '’-]+/.exec(plat.slice(fin))?.[0].length ?? 0;
+    const k = fin + espace;
+    if (!/[a-z]/.test(plat[k] ?? '') || (contenu && lire(PHRASE_SURE, k))) break;
+    const reconnu = jeton(k);
+    const types = reconnu?.types ?? [];
+    if (reconnu && types.length) {
+      const lie = types.every((t) => t === 'separateur') && contenu > 0 && lire(LIAISON, k) !== '' && !jeton(k + 3);
+      const permis = lie
+        || (types.every((t) => t === 'verbe') && (avecVerbe || !contenu))
+        || types.every((t) => t === 'moment')
+        || (types[0] === 'enfant' && !contenu && /(?:apres|avant|quand|que|qu')$/.test(plat.slice(i, fin)));
+      if (!permis) break;
+      fin = reconnu.fin;
+      if (!lie) contenu++;
+    } else {
+      const m = /^[a-zœæ]+/.exec(plat.slice(k))?.[0] ?? '';
+      if (/^heures?$/.test(m)) return null;
+      fin = k + m.length;
+      if (!FIN_VIDE.test(m)) contenu++;
+    }
+    mots++;
+  }
+  while (fin > i) {
+    const vide = FIN_VIDE.exec(plat.slice(i, fin).trimEnd());
+    if (!vide) break;
+    fin = i + vide.index;
+  }
+  if (!contenu || fin <= i + annonce.length) return null;
+  // « part avec mamie à 17h » : l'heure est dite, elle suffit.
+  if (suivant && /^[^.;]*?\d{1,2}h/.test(plat.slice(fin).split(/[,.;]| et /)[0] ?? '')) return null;
+
+  // « de 8h à la sortie de l'école », « de 8h à après l'école », « jusqu'à la sieste » : c'est le départ.
+  const depart = /^(?:a )?jusqu'/.test(annonce) || (sure !== '' && /^a (?!la |l')/.test(sure))
+    || (precedent?.t === 'heure' && (/(?:^| )a $/.test(plat.slice(0, i)) || (apresDe && /^au? /.test(plat.slice(i)))));
+  const phrase = texte.slice(i, fin).trim().replace(/'/g, '’')
+    .replace(/^à (?=avant|après|juste|pendant|quand|un peu)/iu, '')
+    .replace(/^jusqu’(?!à ce )/iu, '')
+    .replace(/^\p{Lu}/u, (l) => l.toLowerCase());
+  return { phrase, fin, ...(depart && { sens: 'depart' as const }) };
+}
 
 export function decouper(texte: string, enfants: Enfant[]): Jeton[] {
   const plat = aplatir(texte);
@@ -250,6 +331,34 @@ export function decouper(texte: string, enfants: Enfant[]): Jeton[] {
   const essayer = (motif: RegExp, depart: number) => {
     motif.lastIndex = depart;
     return motif.exec(plat)?.[0].length ?? 0;
+  };
+
+  const enfantEn = (k: number) => {
+    MOT.lastIndex = k;
+    const mot = MOT.exec(texte)?.[0] ?? '';
+    return parPrenom.get(sansAccent(mot)) ? k + mot.length : 0;
+  };
+  /** Ce qui commence ici, sans l'ajouter : sert à savoir où finit une petite phrase. */
+  const regarder = (k: number): { types: Jeton['t'][]; fin: number } | null => {
+    const prenom = enfantEn(k);
+    if (prenom) return { types: ['enfant'], fin: prenom };
+    for (const [motif, action] of REGLES) {
+      motif.lastIndex = k;
+      const m = motif.exec(plat);
+      const j = m?.[0] ? action(m) : null;
+      if (m && j) return { types: (Array.isArray(j) ? j : [j]).map((x) => x.t), fin: k + m[0].length };
+    }
+    const date = lireDate(plat, k);
+    const du = essayer(DU_AU, k);
+    if (date || (du && lireDate(plat, k + du, true))) return { types: ['date'], fin: date?.fin ?? k + du };
+    return null;
+  };
+  const ajouterPhrase = () => {
+    const p = lirePhrase(texte, plat, i, jetons.at(-1), regarder);
+    if (!p) return false;
+    jetons.push({ t: 'heure', heure: { phrase: p.phrase }, ...(p.sens && { sens: p.sens }) });
+    i = p.fin;
+    return true;
   };
 
   boucle: while (i < plat.length) {
@@ -281,6 +390,13 @@ export function decouper(texte: string, enfants: Enfant[]): Jeton[] {
       if (d) { jetons.push({ t: 'jusque', ref: d.ref }); i = d.fin; continue; }
     }
 
+    // « part en fin d'après-midi », « dans la matinée » : avant la règle qui y lit « l'après-midi ».
+    if (/^(?:en (?:debut|fin|milieu) d|dans l)/.test(plat.slice(i)) && VERBE_NET.test(plat.slice(0, i)) && ajouterPhrase()) continue;
+    // « arrive avant 9h », « part après 17h » : pas d'heure exacte, la phrase reste telle quelle.
+    const vague = ARRIVE_AVANT.test(plat.slice(0, i)) ? /^avant \d{1,2}h\d*/ : PART_APRES.test(plat.slice(0, i)) ? /^apres \d{1,2}h\d*/ : null;
+    const borne = vague?.exec(plat.slice(i))?.[0].length;
+    if (borne) { jetons.push({ t: 'heure', heure: { phrase: texte.slice(i, i + borne) } }); i += borne; continue; }
+
     for (const [motif, action] of REGLES) {
       motif.lastIndex = i;
       const m = motif.exec(plat);
@@ -293,6 +409,8 @@ export function decouper(texte: string, enfants: Enfant[]): Jeton[] {
     }
     const date = lireDate(plat, i);
     if (date) { jetons.push({ t: 'date', ref: date.ref }); i = date.fin; continue; }
+
+    if (ajouterPhrase()) continue;
 
     // « le 12, 13 et 14 janvier » : un nombre seul juste après une date en est une autre.
     const dernierUtile = jetons.findLast((j) => j.t !== 'separateur');

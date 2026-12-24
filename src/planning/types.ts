@@ -1,7 +1,8 @@
 import type { DateISO } from './dates';
 
-/** Un passage de l'enfant, en minutes depuis minuit : 8h30 = 510. */
-export type Plage = { debut: number; fin: number };
+/** Une arrivée ou un départ : en minutes depuis minuit (8h30 = 510), ou une petite phrase (« après l’école »). */
+export type Moment = number | string;
+export type Plage = { debut: Moment; fin: Moment };
 
 export type Enfant = { id: string; prenom: string; couleur: number };
 
@@ -11,7 +12,7 @@ export type Habitude = { enfantId: string; jour: number; depuis: DateISO; plages
 /** Ce qui remplace l'horaire habituel à une date. Aucune plage = absent. */
 export type Exception = { plages: Plage[]; motif?: 'vacances' };
 
-export const VERSION = 1;
+export const VERSION = 2;
 export type Planning = {
   version: typeof VERSION;
   enfants: Enfant[];

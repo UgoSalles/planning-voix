@@ -52,7 +52,7 @@ function heuresEnChiffres(texte: string) {
     // « 17 heures mois le quart », « dix-huit, heures trente »
     .replace(/(heures?|h) (?:au moins|mois|moi) le quart/giu, '$1 moins le quart')
     .replace(/(\d), (?=heures?(?!\p{L}))/giu, '$1 ')
-    .replace(mot('midi'), '12 heures')
+    .replace(mot('(?<!après[ -])midi'), '12 heures')
     .replace(mot('minuit'), '0 heures')
     .replace(/(?<![\p{N}:])([01]?\d|2[0-4])\s*:\s*([0-5]\d)(?![\p{N}:])/gu, (_, h: string, m: string) => heure(+h, +m))
     .replace(
@@ -127,6 +127,9 @@ function corrigerEcoute(texte: string, prenoms: string[]): string {
     .replace(/^((?:\S+ ){3,}\S+)\. (\p{L}{1,9})[.]?$/u, (tout, debut: string, fin: string) =>
       (!/enfant/i.test(debut) && prenoms.some((p) => son(p, { enTete: true }).startsWith(son(fin, { enTete: true })) || fin.startsWith(p)) ? debut : tout))
     .replace(mot('trent'), 'trente')
+    // « Emmain, Léo part » quand Emma est enregistrée, « Des mains, Tom part » : demain
+    .replace(/^(?:emmain|(?:des|deux|de) mains?)(?!\p{L})/iu, 'Demain')
+    .replace(/(?<!\p{L})quand même (?:y |il )?(?=arriv)/giu, 'quand mamie ')
     .replace(/(\d{1,2}h)([34])(?!\d)/g, '$1$20') // « 16h3 » : la fin de « trente » a été coupée
     .replace(mot('(?:à )?(?:ses|ces|assez) heures'), 'à seize heures')
     // « vient demande huit heures », « vient de moins de 8h » : demain

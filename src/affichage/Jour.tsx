@@ -1,8 +1,7 @@
 import { enumerer, type DateISO } from '../planning/dates';
-import { affluence, exceptionDe, gardesDu, habituel, heureEnClair, plagesDu, plagesEnClair } from '../planning/planning';
+import { aUnePhrase, affluence, exceptionDe, gardesDu, habituel, heureEnClair, placeDebut, placeFin, plageEnClair, plagesDu, plagesEnClair } from '../planning/planning';
 import type { Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
-import { horaires } from './Semaine';
 import { couleur } from './couleurs';
 
 export function Jour({ planning, date }: { planning: Planning; date: DateISO }) {
@@ -19,15 +18,19 @@ export function Jour({ planning, date }: { planning: Planning; date: DateISO }) 
     return [{ enfant, texte }];
   });
 
-  const debut = Math.min(8 * 60, ...gardes.flatMap((g) => g.plages.map((p) => Math.floor(p.debut / 60) * 60)));
-  const fin = Math.max(18 * 60, ...gardes.flatMap((g) => g.plages.map((p) => Math.ceil(p.fin / 60) * 60)));
+  const debut = Math.min(8 * 60, ...gardes.flatMap((g) => g.plages.map((p) => Math.floor(placeDebut(p) / 60) * 60)));
+  const fin = Math.max(18 * 60, ...gardes.flatMap((g) => g.plages.map((p) => Math.ceil(placeFin(p) / 60) * 60)));
   const place = (m: number) => `${((m - debut) / (fin - debut)) * 100}%`;
   const pas = fin - debut > 12 * 60 ? 180 : 120;
   const reperes = Array.from({ length: Math.floor((fin - debut) / pas) + 1 }, (_, i) => debut + i * pas);
   const mouvements = gardes
-    .flatMap((g) => g.plages.flatMap((p) => [{ m: p.debut, arrive: true, enfant: g.enfant }, { m: p.fin, arrive: false, enfant: g.enfant }]))
-    .sort((a, b) => a.m - b.m || Number(a.arrive) - Number(b.arrive));
+    .flatMap((g) => g.plages.flatMap((p) => [
+      { m: p.debut, place: placeDebut(p), arrive: true, enfant: g.enfant },
+      { m: p.fin, place: placeFin(p), arrive: false, enfant: g.enfant },
+    ]))
+    .sort((a, b) => a.place - b.place || Number(a.arrive) - Number(b.arrive));
   const { nombre, quand } = affluence(gardes);
+  const avecPhrase = gardes.some((g) => g.plages.some(aUnePhrase));
 
   const notes = remarques.length > 0 && (
         <section>
@@ -48,10 +51,13 @@ export function Jour({ planning, date }: { planning: Planning; date: DateISO }) 
               {reperes.map((m) => <span key={m} className="frise-trait" style={{ left: place(m) }} />)}
               {gardes.map((g) => (
                 <div className="frise-enfant" key={g.enfant.id}>
-                  <div className="frise-tete"><Etiquette enfant={g.enfant} /><span className="garde-heures">{horaires(g)}</span></div>
+                  <div className="frise-tete"><Etiquette enfant={g.enfant} />{g.plages.map((p) => <span className="garde-heures" key={p.debut}>{plageEnClair(p)}</span>)}</div>
                   <div className="frise-piste">
                     {g.plages.map((p) => (
-                      <span key={p.debut} className="frise-barre" style={{ left: place(p.debut), width: `${((p.fin - p.debut) / (fin - debut)) * 100}%`, backgroundColor: couleur(g.enfant.couleur) }} />
+                      <span
+                        key={p.debut} className={`frise-barre${typeof p.debut === 'string' ? ' debut-flou' : ''}${typeof p.fin === 'string' ? ' fin-floue' : ''}`}
+                        style={{ left: place(placeDebut(p)), width: `${((placeFin(p) - placeDebut(p)) / (fin - debut)) * 100}%`, backgroundColor: couleur(g.enfant.couleur) }}
+                      />
                     ))}
                   </div>
                 </div>
@@ -59,7 +65,7 @@ export function Jour({ planning, date }: { planning: Planning; date: DateISO }) 
             </div>
           </section>
           <p className="affluence">
-            {nombre > 1
+            {avecPhrase ? <><strong>Environ {nombre} enfant{nombre > 1 ? 's' : ''} en même temps</strong> au plus : certaines heures ne sont pas précises.</> : nombre > 1
               ? <><strong>{nombre} enfants en même temps</strong> au plus, {enumerer(quand.map((p) => `de ${heureEnClair(p.debut)} à ${heureEnClair(p.fin)}`))}.</>
               : <strong>Jamais plus d’un enfant à la fois.</strong>}
           </p>

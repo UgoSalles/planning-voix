@@ -48,7 +48,7 @@ main { flex: 1; min-height: 0; touch-action: pan-y; overflow: hidden; }
 .etiquette { display: inline-flex; align-items: center; min-width: 0; font-weight: 700; white-space: nowrap; }
 .etiquette::before { content: ''; flex: none; width: 5px; height: 1.05em; margin-right: 5px; border-radius: 3px; background: currentColor; }
 .etiquette > span { overflow: hidden; text-overflow: ellipsis; }
-.garde-heures { font-weight: 500; white-space: nowrap; }
+.garde-heures { font-weight: 500; }
 
 /* Semaine : les mêmes colonnes tous les jours (largeurs calculées par repartir.ts) */
 .semaine { height: 100%; display: flex; flex-direction: column; font-size: var(--taille); }
@@ -70,6 +70,17 @@ main { flex: 1; min-height: 0; touch-action: pan-y; overflow: hidden; }
 .ligne-2 .garde-double { width: 100%; grid-template-columns: minmax(0, 1fr) auto calc(50% + 7px - 8px); }
 .ligne-2 .garde-double .heures:last-child { text-align: right; }
 .heures { font-weight: 500; white-space: nowrap; }
+/* Petite phrase à la place d'une heure : elle prend la place qu'il lui faut. */
+.ligne-1 .garde-phrase { grid-template-columns: minmax(0, var(--prenom)) minmax(0, 1fr); width: 100%; }
+.ligne-2.ligne-phrase { justify-content: space-between; }
+.ligne-2.ligne-phrase .garde { flex: 0 1 auto; width: auto; min-width: 0; grid-template-columns: auto minmax(0, 1fr); }
+.garde-phrase .heures { overflow: hidden; text-overflow: ellipsis; }
+.ligne-haute { height: calc(2 * var(--ligne)); }
+.ligne-haute .garde { align-items: start; }
+.ligne-haute .etiquette, .ligne-haute .heures { line-height: var(--ligne); }
+.ligne-haute .heures { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.semaine-defile { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.semaine-defile .jour { flex: 1 0 auto; }
 .garde-reste { font-weight: 700; height: var(--ligne); line-height: var(--ligne); }
 .personne { color: var(--encre-douce); }
 
@@ -100,13 +111,17 @@ main { flex: 1; min-height: 0; touch-action: pan-y; overflow: hidden; }
 .frise-lignes { position: relative; margin: 0 12px; padding: 6px 0; display: flex; flex-direction: column; gap: 12px; }
 .frise-trait { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--trait); }
 .frise-enfant { position: relative; font-size: 18px; }
-.frise-tete { position: relative; display: flex; gap: 8px; width: fit-content; background: var(--papier); padding-right: 6px; }
+.frise-tete { position: relative; display: flex; flex-wrap: wrap; gap: 0 8px; width: fit-content; max-width: 100%; background: var(--papier); padding-right: 6px; }
 .frise-piste { position: relative; height: 14px; margin-top: 4px; }
 .frise-barre { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
+/* Pas d'heure précise : la barre s'efface de ce côté. */
+.debut-flou { mask-image: linear-gradient(to right, transparent, #000 45%); }
+.fin-floue { mask-image: linear-gradient(to left, transparent, #000 45%); }
+.debut-flou.fin-floue { mask-image: linear-gradient(to right, transparent, #000 35%, #000 65%, transparent); }
 .affluence { font-size: 18px; }
 .mouvements { font-size: 18px; }
-.mouvements li { display: flex; align-items: center; gap: 8px; min-height: 36px; border-top: 1px solid var(--trait); }
-.mouvement-heure { width: 62px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mouvements li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 36px; border-top: 1px solid var(--trait); }
+.mouvement-heure { min-width: 62px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .remarques li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
 .remarques { display: flex; flex-direction: column; gap: 6px; }
 

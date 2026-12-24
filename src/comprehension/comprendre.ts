@@ -4,11 +4,11 @@
 import {
   JOURS, ajouterJours, dateEnClair, intervalle, jourSemaine, lundiDe, periodeEnClair, suite, type DateISO,
 } from '../planning/dates';
-import { appliquer, gardesDu, habituel, heureEnClair, memesPlages, nouvelId, plagesDu, plagesEnClair, ranger } from '../planning/planning';
-import type { Action, Enfant, Plage, Planning } from '../planning/types';
+import { appliquer, gardesDu, habituel, heureEnClair, memesPlages, nouvelId, placeDebut, placeFin, plagesDu, plagesEnClair, ranger } from '../planning/planning';
+import type { Action, Enfant, Moment, Plage, Planning } from '../planning/types';
 import { Demande, Echec, finDePeriode, lireReponseDate, placer, placerPeriode, prochainJour, type Repere } from './calendrier';
 import { enPrenom, lireCommande } from './commandes';
-import { decouper, prenomsProches, type Heure, type Jeton, type RefDate, type Sens } from './jetons';
+import { decouper, lireMoment, prenomsProches, type Heure, type HeureChiffree, type Jeton, type RefDate, type Sens } from './jetons';
 import { prenomCourant } from './prenoms';
 import { memePrenom } from './prononciation';
 import { sansAccent } from './son';
@@ -25,9 +25,9 @@ type Proposition = {
   habitude?: number[] | null;
   depuis?: RefDate | 'maintenant';
   jusque?: RefDate;
-  plages: { debut: Heure; fin: Heure }[];
+  plages: { debut: HeureChiffree; fin: HeureChiffree }[];
   heures: HeureDite[];
-  ancienne?: Heure;
+  ancienne?: HeureChiffree;
   decalage?: { minutes: number | null; signe: 1 | -1; sens?: Sens | undefined };
   absence?: { motif?: 'vacances' | undefined; definitif: boolean };
   remplace: string[] | null;
@@ -43,6 +43,11 @@ const aUnQuand = (p: Proposition) =>
   p.dates.length > 0 || p.periodes.length > 0 || p.semaine !== undefined || p.habitude !== undefined || p.depuis !== undefined || p.jusque !== undefined;
 const aUnFait = (p: Proposition) =>
   p.plages.length > 0 || p.heures.length > 0 || p.decalage !== undefined || p.absence !== undefined || p.remplace !== null;
+
+const estPhrase = (h: Heure): h is { phrase: string } => 'phrase' in h;
+/** « à 8h », mais « après l’école ». */
+const aEnClair = (m: Moment) => (typeof m === 'string' ? m : `à ${heureEnClair(m)}`);
+const enOrdre = (debut: Moment, fin: Moment) => typeof debut === 'string' || typeof fin === 'string' || debut < fin;
 
 const LONGUES = /^(?:matin|soir)$/;
 const uniques = <T,>(liste: T[]) => [...new Set(liste)];
@@ -260,13 +265,20 @@ class Lecture {
         case 'heure': {
           const derniere = p.plages.at(-1);
           if (corrige && p.heures.length) p.heures[p.heures.length - 1] = { heure: j.heure, sens: j.sens ?? p.heures.at(-1)?.sens };
-          else if (corrige && derniere) derniere.fin = j.heure;
+          else if (corrige && derniere && !estPhrase(j.heure)) derniere.fin = j.heure;
           else p.heures.push({ heure: j.heure, sens: j.sens ?? sens });
           break;
         }
         case 'ancienne': p.ancienne = j.heure; break;
         case 'decalage': p.decalage = { minutes: j.minutes, signe: j.signe, sens: j.sens ?? sens }; break;
-        case 'verbe': sens = j.sens; p.verbe = true; break;
+        case 'verbe': {
+          // « Après l'école, Léo part » : la phrase vient avant son verbe.
+          const seule = p.heures.length === 1 && !p.verbe ? p.heures[0] : undefined;
+          if (seule && estPhrase(seule.heure) && !seule.sens) seule.sens = j.sens;
+          sens = j.sens;
+          p.verbe = true;
+          break;
+        }
         case 'absence':
           p.absence = { motif: j.motif ?? p.absence?.motif, definitif: j.definitif ?? p.absence?.definitif ?? false };
           break;
@@ -281,6 +293,7 @@ class Lecture {
       }
     }
     liste.push(p);
+    for (const x of liste) this.garderUneSeule(x);
 
     const faits = liste.filter((x) => x.enfants.length || x.tous || aUnQuand(x) || aUnFait(x) || x.verbe);
     if (retrait) for (const x of faits) if (!x.absence) { x.absence = { definitif: false }; }
@@ -312,6 +325,17 @@ class Lecture {
       if (!x.enfants.length && !x.tous && aUnFait(x)) { x.enfants = apres.enfants; x.tous = apres.tous; }
     }
     return faits;
+  }
+
+  /** « part à 16h30 après l'école » : l'heure est dite, la petite phrase ne la remplace pas. */
+  private garderUneSeule(p: Proposition) {
+    const chiffrees = p.heures.filter((h) => !estPhrase(h.heure));
+    p.heures = p.heures.filter((h) => {
+      if (!estPhrase(h.heure)) return true;
+      const enTrop = (p.plages.length > 0 && !p.aussi) || chiffrees.some((c) => c.sens !== undefined && c.sens === h.sens);
+      if (enTrop) this.noter(`Je n’ai pas tenu compte de : « ${h.heure.phrase} ».`);
+      return !enTrop;
+    });
   }
 
   // ————— Quand —————
@@ -411,14 +435,18 @@ class Lecture {
   private noter(note: string) { if (!this.notes.includes(note)) this.notes.push(note); }
 
   /** « il part à 5 heures » : 17h, d'après le sens et l'horaire habituel. */
-  private situer({ minutes, moment }: Heure, sens: Sens, base: Plage[], apres?: number): number {
+  private situer(heure: Heure, sens: Sens, base: Plage[], apres?: Moment): Moment {
+    return estPhrase(heure) ? heure.phrase : this.situerChiffres(heure, sens, base, typeof apres === 'number' ? apres : undefined);
+  }
+
+  private situerChiffres({ minutes, moment }: HeureChiffree, sens: Sens, base: Plage[], apres?: number): number {
     this.verifier(minutes);
     if (moment === 'matin' || minutes >= 12 * 60) return minutes;
     if (moment === 'soir') return minutes + 720;
     if (minutes >= 10 * 60) return minutes;
     if (apres !== undefined) return this.noter12(minutes, minutes <= apres ? minutes + 720 : minutes);
     if (minutes < 6 * 60) return this.noter12(minutes, minutes + 720);
-    const reperes = base.map((b) => (sens === 'arrivee' ? b.debut : b.fin));
+    const reperes = base.map((b) => (sens === 'arrivee' ? b.debut : b.fin)).filter((m) => typeof m === 'number');
     const ecart = (m: number) => Math.min(...reperes.map((x) => Math.abs(x - m)));
     if (reperes.length) return this.noter12(minutes, ecart(minutes + 720) < ecart(minutes) ? minutes + 720 : minutes);
     return this.noter12(minutes, sens === 'depart' && minutes < 7 * 60 ? minutes + 720 : minutes);
@@ -427,14 +455,14 @@ class Lecture {
   private situerPlage(debut: Heure, fin: Heure): Plage {
     const d = this.situer(debut, 'arrivee', []);
     const f = this.situer(fin, 'depart', [], d);
-    if (f <= d) throw new Echec(`Le départ (${heureEnClair(f)}) est avant l’arrivée (${heureEnClair(d)}).`);
+    if (!enOrdre(d, f)) throw new Echec(`Le départ (${heureEnClair(f)}) est avant l’arrivée (${heureEnClair(d)}).`);
     return { debut: d, fin: f };
   }
 
-  private lireHeure(reponse: string, sens: Sens, apres?: number): number {
-    const j = decouper(mettreAuPropre(reponse), []).find((x) => x.t === 'heure');
-    if (j?.t !== 'heure') throw new Echec('Je n’ai pas compris l’heure.');
-    return this.situer(j.heure, sens, [], apres);
+  private lireHeure(reponse: string, sens: Sens, apres?: Moment): Moment {
+    const heure = lireMoment(mettreAuPropre(reponse));
+    if (!heure) throw new Echec('Je n’ai pas compris l’heure.');
+    return this.situer(heure, sens, [], apres);
   }
 
   private horairesConnus(enfantId: string): Plage[][] {
@@ -443,23 +471,23 @@ class Lecture {
     return [...vues.values()].slice(0, 3);
   }
 
-  private demanderFin(enfantId: string, debut: number, i: number): number {
-    const connues = this.horairesConnus(enfantId).flatMap((h) => h.map((p) => p.fin)).filter((f) => f > debut);
-    const choix = uniques([...connues, ...[17 * 60, 17 * 60 + 30, 18 * 60].filter((f) => f > debut)]).slice(0, 3).sort((a, b) => a - b);
+  private demanderFin(enfantId: string, debut: Moment, i: number): Moment {
+    const connues = this.horairesConnus(enfantId).flatMap((h) => h.map((p) => p.fin)).filter((f) => typeof f === 'number').filter((f) => enOrdre(debut, f));
+    const choix = uniques([...connues, ...[17 * 60, 17 * 60 + 30, 18 * 60].filter((f) => enOrdre(debut, f))]).slice(0, 3).sort((a, b) => a - b);
     return this.lireHeure(this.demander({
       cle: `fin:${i}:${enfantId}`,
-      texte: `${this.enfant(enfantId).prenom} arrive à ${heureEnClair(debut)}. Jusqu’à quelle heure ?`,
+      texte: `${this.enfant(enfantId).prenom} arrive ${aEnClair(debut)}. Jusqu’à quelle heure ?`,
       choix: choix.map((m) => ({ valeur: heureEnClair(m), libelle: heureEnClair(m) })),
       libre: 'heure',
     }), 'depart', debut);
   }
 
-  private demanderDebut(enfantId: string, fin: number, i: number): number {
-    const connues = this.horairesConnus(enfantId).flatMap((h) => h.map((p) => p.debut)).filter((d) => d < fin);
-    const choix = uniques([...connues, ...[8 * 60, 8 * 60 + 30, 9 * 60].filter((d) => d < fin)]).slice(0, 3).sort((a, b) => a - b);
+  private demanderDebut(enfantId: string, fin: Moment, i: number): Moment {
+    const connues = this.horairesConnus(enfantId).flatMap((h) => h.map((p) => p.debut)).filter((d) => typeof d === 'number').filter((d) => enOrdre(d, fin));
+    const choix = uniques([...connues, ...[8 * 60, 8 * 60 + 30, 9 * 60].filter((d) => enOrdre(d, fin))]).slice(0, 3).sort((a, b) => a - b);
     return this.lireHeure(this.demander({
       cle: `debut:${i}:${enfantId}`,
-      texte: `${this.enfant(enfantId).prenom} part à ${heureEnClair(fin)}. À quelle heure arrive-t-il ce jour-là ?`.replace('arrive-t-il ce jour-là', 'est l’arrivée'),
+      texte: `${this.enfant(enfantId).prenom} part ${aEnClair(fin)}. À quelle heure arrive-t-il ce jour-là ?`.replace('arrive-t-il ce jour-là', 'est l’arrivée'),
       choix: choix.map((m) => ({ valeur: heureEnClair(m), libelle: heureEnClair(m) })),
       libre: 'heure',
     }), 'arrivee');
@@ -485,19 +513,27 @@ class Lecture {
     throw new Echec('Je n’ai pas compris les heures.');
   }
 
+  private finHabituelle = (base: Plage[], debut: Moment) =>
+    base.findLast((b) => placeFin(b) > placeDebut({ debut, fin: b.fin }) && enOrdre(debut, b.fin))?.fin;
+
   /** Les passages après le changement, à partir de ceux qui étaient prévus. */
   private calculer(p: Proposition, enfantId: string, base: Plage[], i: number, quand: string): Plage[] {
     const partie = (moment: 'matin' | 'apres-midi') => base.flatMap((b) => {
-      const debut = moment === 'matin' ? b.debut : Math.max(b.debut, 13 * 60);
-      const fin = moment === 'matin' ? Math.min(b.fin, 12 * 60) : b.fin;
-      return debut < fin ? [{ debut, fin }] : [];
+      return moment === 'matin' ? couper(b, 0, 12 * 60) : couper(b, 13 * 60, 24 * 60);
     });
     const [moment] = uniques(p.moments).length === 1 ? p.moments : [];
 
-    if (p.absence && !p.heures.length) {
+    if (p.absence && p.heures.every((h) => estPhrase(h.heure))) {
+      // « ne vient pas après l'école » : seulement ce passage-là, s'il existe.
+      const phrases = p.heures.flatMap((h) => (estPhrase(h.heure) ? [h.heure.phrase] : []));
+      if (phrases.length) {
+        const reste = base.filter((b) => !phrases.some((x) => x === b.debut || x === b.fin));
+        if (reste.length < base.length) return reste;
+        this.noter(`Je n’ai pas tenu compte de : ${phrases.map((x) => `« ${x} »`).join(', ')}.`);
+      }
       if (p.plages.length) {
         const [trou] = p.plages.map((x) => this.situerPlage(x.debut, x.fin));
-        if (trou) return base.flatMap((b) => [{ debut: b.debut, fin: Math.min(b.fin, trou.debut) }, { debut: Math.max(b.debut, trou.fin), fin: b.fin }]).filter((b) => b.debut < b.fin);
+        if (trou) return base.flatMap((b) => [...couper(b, 0, placeDebut(trou)), ...couper(b, placeFin(trou), 24 * 60)]);
       }
       return moment && !p.absence.motif ? partie(moment === 'matin' ? 'apres-midi' : 'matin') : [];
     }
@@ -507,7 +543,7 @@ class Lecture {
       const retour = p.heures.find((h) => h.sens !== 'depart');
       if (retour && p.aussi) {
         const debut = this.situer(retour.heure, 'arrivee', []);
-        dites.push({ debut, fin: base.findLast((b) => b.fin > debut)?.fin ?? this.demanderFin(enfantId, debut, i) });
+        dites.push({ debut, fin: this.finHabituelle(base, debut) ?? this.demanderFin(enfantId, debut, i) });
       }
       return ranger(p.aussi && !retour ? [...base, ...dites] : dites);
     }
@@ -516,9 +552,11 @@ class Lecture {
       const cible = sens === 'arrivee' ? base[0] : base.at(-1);
       if (!cible) return this.demanderHoraire(enfantId, i, quand);
       const actuel = sens === 'arrivee' ? cible.debut : cible.fin;
-      let nouveau: number;
+      let nouveau: Moment;
       if (p.heures[0]) nouveau = this.situer(p.heures[0].heure, sens, base);
-      else if (p.decalage.minutes === null) {
+      else if (typeof actuel === 'string') {
+        throw new Echec(`${this.enfant(enfantId).prenom} ${sens === 'arrivee' ? 'arrive' : 'part'} ${actuel}, sans heure précise. Dis-moi la nouvelle heure.`);
+      } else if (p.decalage.minutes === null) {
         nouveau = this.lireHeure(this.demander({
           cle: `heure:${i}:${enfantId}`,
           texte: `${this.enfant(enfantId).prenom} ${sens === 'arrivee' ? 'arrive' : 'part'} à quelle heure ? D’habitude, c’est ${heureEnClair(actuel)}.`,
@@ -537,7 +575,7 @@ class Lecture {
   }
 
   private poserHeures(p: Proposition, enfantId: string, base: Plage[], i: number, moment?: 'matin' | 'apres-midi'): Plage[] {
-    const preciser = (h: Heure): Heure => (moment === 'apres-midi' && !h.moment && h.minutes < 9 * 60 ? { ...h, moment: 'soir' } : h);
+    const preciser = (h: Heure): Heure => (!estPhrase(h) && moment === 'apres-midi' && !h.moment && h.minutes < 9 * 60 ? { ...h, moment: 'soir' } : h);
     // Sans verbe clair : la première heure est l'arrivée, la seconde le départ, sauf si « au lieu de » désigne le départ.
     const { ancienne } = p;
     const heures = p.heures.map((h, k) => {
@@ -547,7 +585,13 @@ class Lecture {
     });
     if (heures.length === 2 && heures[0]?.sens === heures[1]?.sens) {
       const [a, b] = heures as [HeureDite, HeureDite];
-      if (a.heure.minutes !== b.heure.minutes) { a.sens = 'arrivee'; b.sens = 'depart'; }
+      if (estPhrase(a.heure) || estPhrase(b.heure) || a.heure.minutes !== b.heure.minutes) { a.sens = 'arrivee'; b.sens = 'depart'; }
+    }
+    // « part après l'école et arrive à 8h » : dans l'ordre de la journée.
+    const [d, a] = heures;
+    if (heures.length === 2 && d?.sens === 'depart' && a?.sens === 'arrivee' && !p.aussi) {
+      const passage = { debut: this.situer(a.heure, 'arrivee', base), fin: this.situer(d.heure, 'depart', base) };
+      if ((estPhrase(a.heure) || estPhrase(d.heure)) && placeDebut(passage) < placeFin(passage)) return [passage];
     }
     if (heures.length === 1) {
       const [h] = heures as [{ heure: Heure; sens: Sens }];
@@ -556,39 +600,40 @@ class Lecture {
         const passage = h.sens === 'arrivee' ? { debut: m, fin: this.demanderFin(enfantId, m, i) } : { debut: this.demanderDebut(enfantId, m, i), fin: m };
         return ranger([...base, passage]);
       }
-      const repere = ancienne ? this.situer(ancienne, h.sens, base) : m;
-      const ecart = (b: Plage) => Math.abs((h.sens === 'arrivee' ? b.debut : b.fin) - repere);
+      const passageDit = h.sens === 'arrivee' ? { debut: m, fin: 'soir' } : { debut: 0, fin: m };
+      const repere = ancienne ? this.situerChiffres(ancienne, h.sens, base) : h.sens === 'arrivee' ? placeDebut(passageDit) : placeFin(passageDit);
+      const ecart = (b: Plage) => Math.abs((h.sens === 'arrivee' ? placeDebut(b) : placeFin(b)) - repere);
       const cible = [...base].sort((a, b) => ecart(a) - ecart(b))[0] as Plage;
       const actuel = h.sens === 'arrivee' ? cible.debut : cible.fin;
       if (ancienne && actuel !== repere) this.noter(`C’était ${heureEnClair(actuel)}, pas ${heureEnClair(repere)}.`);
       return this.deplacer(base, cible, h.sens, m, enfantId, i);
     }
     const passages: Plage[] = [];
-    let ouvert: number | undefined;
+    let ouvert: Moment | undefined;
     for (const h of heures) {
       if (h.sens === 'arrivee') {
         ouvert = this.situer(h.heure, 'arrivee', passages.length ? [] : base);
         const precedente = passages.at(-1);
-        if (precedente && ouvert < precedente.fin && ouvert < 720) ouvert += 720;
+        if (typeof ouvert === 'number' && typeof precedente?.fin === 'number' && ouvert < precedente.fin && ouvert < 720) ouvert += 720;
       } else {
-        const debut: number = ouvert ?? base[0]?.debut ?? this.demanderDebut(enfantId, h.heure.minutes, i);
+        const debut: Moment = ouvert ?? base[0]?.debut ?? this.demanderDebut(enfantId, estPhrase(h.heure) ? h.heure.phrase : h.heure.minutes, i);
         const fin = this.situer(h.heure, 'depart', base, debut);
-        if (fin <= debut) throw new Echec(`Le départ (${heureEnClair(fin)}) est avant l’arrivée (${heureEnClair(debut)}).`);
+        if (!enOrdre(debut, fin)) throw new Echec(`Le départ (${heureEnClair(fin)}) est avant l’arrivée (${heureEnClair(debut)}).`);
         passages.push({ debut, fin });
         ouvert = undefined;
       }
     }
     if (ouvert !== undefined) {
       const debut = ouvert;
-      passages.push({ debut, fin: base.findLast((b) => b.fin > debut)?.fin ?? this.demanderFin(enfantId, debut, i) });
+      passages.push({ debut, fin: this.finHabituelle(base, debut) ?? this.demanderFin(enfantId, debut, i) });
     }
     return ranger(passages);
   }
 
-  private deplacer(base: Plage[], cible: Plage, sens: Sens, m: number, enfantId: string, i: number): Plage[] {
+  private deplacer(base: Plage[], cible: Plage, sens: Sens, m: Moment, enfantId: string, i: number): Plage[] {
     let change: Plage = sens === 'arrivee' ? { ...cible, debut: m } : { ...cible, fin: m };
-    if (change.debut >= change.fin) {
-      if (sens === 'depart') throw new Echec(`${this.enfant(enfantId).prenom} arrive à ${heureEnClair(cible.debut)} : le départ ne peut pas être à ${heureEnClair(m)}.`);
+    if (!enOrdre(change.debut, change.fin)) {
+      if (sens === 'depart') throw new Echec(`${this.enfant(enfantId).prenom} arrive ${aEnClair(cible.debut)} : le départ ne peut pas être à ${heureEnClair(m)}.`);
       change = { debut: m, fin: this.demanderFin(enfantId, m, i) };
     }
     return ranger(base.map((b) => (b === cible ? change : b)));
@@ -607,7 +652,7 @@ class Lecture {
     if (!aUnFait(p) && !p.verbe && !p.moments.length) {
       throw new Echec(`Je n’ai pas compris ce qui change pour ${p.tous ? 'les enfants' : this.prenoms(p.enfants)}.`);
     }
-    if (p.absence && p.heures.length && p.heures.length < 2 && !p.verbe) {
+    if (p.absence && p.heures.length === 1 && !p.verbe && !p.heures.some((h) => estPhrase(h.heure))) {
       throw new Echec('Dis-moi la nouvelle heure, par exemple : « Léo arrive à 9h ».');
     }
     if (p.absence?.motif && (p.heures.length || p.plages.length)) throw new Echec('J’ai entendu des vacances et des heures. Dis-le en deux phrases.');
@@ -707,6 +752,13 @@ class Lecture {
   }
 }
 
+/** La partie d'un passage entre deux heures. Une phrase reste telle quelle si elle tombe dedans. */
+function couper(p: Plage, de: number, a: number): Plage[] {
+  const [debut, fin] = [placeDebut(p), placeFin(p)];
+  if (Math.max(debut, de) >= Math.min(fin, a)) return [];
+  return [{ debut: debut >= de ? p.debut : de, fin: fin <= a ? p.fin : a }];
+}
+
 function copierQuand(de: Proposition, vers: Proposition) {
   vers.dates = de.dates.map((d) => ({ ...d }));
   vers.periodes = de.periodes;
@@ -771,7 +823,7 @@ export function repondre(question: Question, dit: string): string | null {
     case 'heure': {
       if (contient('heure')) return texte;
       const seul = /^\D*(\d{1,2})\D*$/.exec(texte);
-      return seul ? `${seul[1]}h` : null;
+      return seul ? `${seul[1]}h` : lireMoment(texte) ? texte : null;
     }
     case 'plage': return contient('plage', 'heure') ? texte : null;
     case 'jour': {
