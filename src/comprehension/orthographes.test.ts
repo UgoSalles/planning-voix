@@ -46,7 +46,7 @@ test.each(COMMANDES)('%s', (_nom, dire) => {
   expect(rates).toEqual([]);
 });
 
-const DIFFERENTS = `Louis Louise|Martin Martine|Simon Simone|Jean Jeanne|Julien Julia|Clément Clémence|Théo Léo|Emma Emmy|Noé Noah|Lina Léna|Elio Elliot|Gabin Gabriel|Lou Louis|Alice Alicia|Tom Thomas|Marin Marine|Valentin Valentine|Mila Milan`
+const DIFFERENTS = `Louis Louise|Martin Martine|Simon Simone|Jean Jeanne|Julien Julia|Clément Clémence|Théo Léo|Emma Emmy|Noé Noah|Lina Léna|Élio Elliot|Gabin Gabriel|Lou Louis|Alice Alicia|Tom Thomas|Marin Marine|Valentin Valentine|Mila Milan`
   .split('|').map((l) => l.split(' ') as [string, string]);
 test.each(DIFFERENTS)('%s et %s sont deux prénoms différents', (a, b) => {
   for (const [enregistre, dit] of [[a, b], [b, a]] as [string, string][]) {
