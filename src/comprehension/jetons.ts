@@ -41,6 +41,8 @@ export type Jeton =
   | { t: 'absence'; motif?: 'vacances'; definitif?: boolean }
   | { t: 'retrait' }
   | { t: 'tous' }
+  /** La nounou, c'est-à-dire l'utilisatrice. */
+  | { t: 'nounou' }
   | { t: 'place' }
   | { t: 'aussi' }
   | { t: 'moment'; moment: 'matin' | 'apres-midi' }
@@ -139,6 +141,8 @@ const minutesDe = (m: RegExpExecArray, i: number) =>
 const impossible = (texte: string): Regle[1] => () => ({ t: 'impossible', texte });
 
 const PAS_DE_REPONSE = 'Je note les changements, mais je ne réponds pas aux questions.';
+const JE = "(?:je |j'|on |nous )";
+const CONGES = "(?:(?:petites|grandes) )?(?:vacances?|conges?)(?: scolaires| annuels| payes)?(?: d(?:e la |e |'|u )(?:noel|paques|toussaint|ete|hiver|printemps|automne|fin d'annee))?";
 const REGLES: Regle[] = [
   // Ce que l'appli ne sait pas faire : mieux vaut le dire que l'ignorer.
   regle(`une? (?:${JOUR}|semaine|jour) sur (?:2|deux)|1 (?:${JOUR}|semaine|jour) sur 2|toutes les (?:2|3|4) semaines|(?:les )?semaines? (?:paires?|impaires?)`,
@@ -189,13 +193,21 @@ const REGLES: Regle[] = [
   // Tout le monde
   regle("je (?:ne )?(?:travaille|travaillerai|bosse|bosserai) pas|je (?:serai|suis) (?:en repos|absente?|malade|fermee?)|je ne (?:garde|prends) personne|je garde personne|personne ne (?:vient|viendra)|(?:c'est |jour )?feriee?|personne|aucun enfant|pas d'enfants?",
     () => [{ t: 'tous' }, { t: 'absence' }]),
-  regle("je (?:serai|suis|pars) en (?:conges?|vacances)|j'ai (?:un |des )?conges?|mes (?:vacances|conges)", () => [{ t: 'tous' }, { t: 'absence', motif: 'vacances' }]),
+  // Vacances : celles de la nounou, sauf si un enfant est nommé (comprendre.ts).
+  regle(`${JE}(?:ne |n')?(?:suis|serai|sera|est|sommes|serons|etais|pars|partirai|vais|irai|part|ai|aurai) (?:pas|plus) (?:en |de )?${CONGES}`,
+    () => [{ t: 'nounou' }, { t: 'retrait' }, { t: 'absence', motif: 'vacances' }]),
+  regle(`${JE}(?:suis|serai|sera|est|sommes|serons|pars|partirai|part|vais (?:etre |partir )?|irai|prends|prendrai|prend|pose|poserai|mets|ai|aurai) (?:en |un |des |mes |de )?${CONGES}|(?:mes|nos) ${CONGES}`,
+    () => [{ t: 'nounou' }, { t: 'absence', motif: 'vacances' }]),
+  regle(`(?:(?:ne |n')?(?:est|sera|sont|seront) (?:pas|plus) en|pas de|plus de) ${CONGES}`, () => [{ t: 'retrait' }, { t: 'absence', motif: 'vacances' }]),
+  regle('(?:la |ma |ta )?nounous?|nounours', () => ({ t: 'nounou' })),
   regle('tous les enfants|tout le monde|les enfants', () => ({ t: 'tous' })),
 
   // Absence
   regle(PAS, (m) => ({ t: 'absence', ...((m[1] ?? m[2]) === 'plus' && { definitif: true }) })),
   regle('(?:pendant|durant) (?:les|ses|leurs) (?:petites |grandes )?vacances', impossible('Donne-moi les dates des vacances, par exemple : « du 8 au 19 février ».')),
-  regle("(?:les |ses )?(?:vacances|conges)|(?:est |sera |sont |seront |part |partent )?en (?:vacances|conges?)", () => ({ t: 'absence', motif: 'vacances' })),
+  // « une semaine de vacances » : la durée est lue dans comprendre.ts.
+  regle('(?:pendant |durant |pour )?(?:une|\\d+) (?:semaines?|jours?)(?: d[e\'])?', (m) => (/vacances|conges?/.test(m.input) ? [] : null)),
+  regle(`(?:les |ses |des )?${CONGES}|(?:est |sera |sont |seront |part |partent )?en ${CONGES}`, () => ({ t: 'absence', motif: 'vacances' })),
   regle("(?:est |sera |sont |seront )?(?:absent|absente|absents|absentes|malade|malades|pas la)|pas de garde|non plus|pas", () => ({ t: 'absence' })),
   regle('supprime|supprimer|efface|effacer|enleve|enlever|retire|retirer|annule|annuler', () => ({ t: 'retrait' })),
 

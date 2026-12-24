@@ -32,6 +32,8 @@ export class DonneesIllisibles extends Error {}
 const MIGRATIONS: Record<number, (ancien: Record<string, unknown>) => Record<string, unknown>> = {
   // Une arrivée ou un départ peut être une petite phrase. Les heures déjà enregistrées ne changent pas.
   1: (ancien) => ({ ...ancien, version: 2 }),
+  // Vacances de la nounou.
+  2: (ancien) => ({ ...ancien, version: 3, vacances: [] }),
 };
 
 /** Amène un planning enregistré à la version actuelle, et refuse ce qui est abîmé plutôt que de le perdre. */
@@ -44,10 +46,11 @@ export function migrer(brut: unknown): Planning {
     p = passage(p);
   }
   if (p.version !== VERSION) throw new DonneesIllisibles('Ce planning vient d’une version plus récente de l’appli.');
-  const { enfants, habitudes, exceptions } = p;
+  const { enfants, habitudes, exceptions, vacances } = p;
   const correct =
     Array.isArray(enfants) && enfants.every((e) => estObjet(e) && typeof e.id === 'string' && typeof e.prenom === 'string' && Number.isInteger(e.couleur))
     && Array.isArray(habitudes) && habitudes.every((h) => estObjet(h) && typeof h.enfantId === 'string' && Number.isInteger(h.jour) && estDate(h.depuis) && sontPlages(h.plages))
+    && Array.isArray(vacances) && vacances.every(estDate)
     && estObjet(exceptions) && Object.entries(exceptions).every(([d, jour]) => estDate(d) && estObjet(jour) && Object.values(jour).every((x) => estObjet(x) && sontPlages(x.plages)));
   if (!correct) throw new DonneesIllisibles('Ce planning est abîmé.');
   return p as unknown as Planning;

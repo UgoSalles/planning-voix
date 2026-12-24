@@ -1,7 +1,7 @@
 :root {
   --encre: #17215a; --encre-douce: #4a5380; --trait: #d5d9ea; --papier: #ffffff; --appui: #eceefa;
   --bleu: #2b3fd0; --sur-bleu: #ffffff; --micro: #2b3fd0; --rouge: #c81e4a; --danger: #b3151f;
-  --soleil: #ffe066; --sur-soleil: #17215a; --jour-actuel: #fff8d6; --alerte: #fff3c4;
+  --soleil: #ffe066; --sur-soleil: #17215a; --jour-actuel: #fff8d6; --vacances: #dff3ee; --sur-vacances: #0a5c50; --alerte: #fff3c4;
   --bulle: #17215a; --sur-bulle: #ffffff; --voile: rgb(23 33 90 / .35);
   --sur-enfant: #ffffff;
   --enfant-0: #c2321f; --enfant-1: #1f5fbf; --enfant-2: #1e7a3c; --enfant-3: #7a3db8; --enfant-4: #8a5a00;
@@ -10,7 +10,7 @@
 :root[data-theme='sombre'] {
   --encre: #dcdfe9; --encre-douce: #a3a8ba; --trait: #353843; --papier: #1f2129; --appui: #2d303b;
   --bleu: #9fb0ff; --sur-bleu: #171a24; --micro: #4a5ce0; --rouge: #ff7d95; --danger: #b8303a;
-  --soleil: #e8c65a; --sur-soleil: #1f2129; --jour-actuel: #2f2e2b; --alerte: #41391f;
+  --soleil: #e8c65a; --sur-soleil: #1f2129; --jour-actuel: #2f2e2b; --vacances: #20383a; --sur-vacances: #8fd6c8; --alerte: #41391f;
   --bulle: #3a3e4c; --sur-bulle: #eef0f7; --voile: rgb(0 0 0 / .5);
   --sur-enfant: #1f2129;
   --enfant-0: #f28b7b; --enfant-1: #82b1f5; --enfant-2: #7ccb93; --enfant-3: #c39bee; --enfant-4: #dfb15a;
@@ -84,12 +84,20 @@ main { flex: 1; min-height: 0; touch-action: pan-y; overflow: hidden; }
 .garde-reste { font-weight: 700; height: var(--ligne); line-height: var(--ligne); }
 .personne { color: var(--encre-douce); }
 
+/* Vacances de la nounou */
+.jour-vacances { background: var(--vacances); }
+.jour.jour-actuel.jour-vacances { background: var(--vacances); }
+.vacances, .detail-vide.vacances { font-weight: 700; color: var(--sur-vacances); }
+
 /* Mois */
 .mois { height: 100%; display: flex; flex-direction: column; padding: 0 6px; }
 .mois-entete, .mois-grille { display: grid; grid-template-columns: repeat(7, 1fr); }
 .mois-entete { text-align: center; font-size: 15px; font-weight: 600; padding-bottom: 4px; }
 .mois-grille { flex: 1; min-height: 0; grid-auto-rows: 1fr; }
 .case { border-top: 1px solid var(--trait); display: flex; flex-direction: column; align-items: center; padding-top: 4px; min-height: 0; overflow: hidden; }
+.case-vacances { background: var(--vacances); }
+.case-actuelle.case-vacances { background: var(--vacances); }
+.legende-vacances { padding: 0 10px; border-radius: 8px; background: var(--vacances); }
 .case-numero { min-width: 30px; text-align: center; border-radius: 12px; font-size: 17px; font-weight: 700; line-height: 1.2; }
 .case-actuelle { background: var(--jour-actuel); }
 .case-actuelle .case-numero { background: var(--soleil); color: var(--sur-soleil); }

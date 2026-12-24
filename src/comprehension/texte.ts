@@ -71,7 +71,7 @@ const PROTEGES = new Set(
   ('lundi mardi mercredi jeudi vendredi samedi dimanche janvier fevrier mars avril mai juin juillet aout septembre octobre '
   + 'novembre decembre demain apres avant hier matin midi soir minuit heure heures semaine mois jour jours tous toutes les le la '
   + 'l un une des du de d a au aux en et ou mais pas ne n non oui je tu il elle on ce c est cet cette qui que qu chez pour par sur '
-  + 'dans vient viens venir arrive arriver part pars partir garde garder reste absent absente malade vacances ajoute ajouter enfant '
+  + 'dans vient viens venir arrive arriver part pars partir garde garder reste absent absente malade vacances conges conge nounou ajoute ajouter enfant '
   + 'supprime supprimer annule annuler derniere modification place lieu moins quart demi demie prochain prochaine desormais jusqu '
   + 'plus sera ma mon sa son ses mes s y').split(' '),
 );
@@ -129,6 +129,10 @@ function corrigerEcoute(texte: string, prenoms: string[]): string {
     .replace(mot('trent'), 'trente')
     // « Emmain, Léo part » quand Emma est enregistrée, « Des mains, Tom part » : demain
     .replace(/^(?:emmain|(?:des|deux|de) mains?)(?!\p{L})/iu, 'Demain')
+    .replace(/^(?:annu|anule|à lui|à nu)(?= (?:mes|les|la|ma) )/iu, 'Annule')
+    // « Noulou », « nous nous laissons en vacances » : la nounou
+    .replace(mot('nou[lnm]ous?|nounours'), 'Nounou')
+    .replace(/^nous nous (?:\p{L}+ )?(?=(?:est )?en (?:vacances|cong))/iu, 'Nounou ')
     .replace(/(?<!\p{L})quand même (?:y |il )?(?=arriv)/giu, 'quand mamie ')
     .replace(/(\d{1,2}h)([34])(?!\d)/g, '$1$20') // « 16h3 » : la fin de « trente » a été coupée
     .replace(mot('(?:à )?(?:ses|ces|assez) heures'), 'à seize heures')
@@ -143,6 +147,7 @@ export function mettreAuPropre(texte: string, prenoms: string[] = []): string {
   const net = texte.normalize('NFC').replace(/[\u00a0\u202f\s]+/g, ' ').trim();
   const heures = heuresEnChiffres(nombresEnChiffres(corrigerEcoute(net, prenoms)))
     .replace(/(\d{1,2}h) ?(\d\d) heures?(?![\p{L}\d])/giu, '$1$2') // « 18h 30 heures »
+    .replace(/(?<!\p{L})(premier|1er) \p{L}+ (?=\d{1,2} \p{L}+)/giu, '$1 au ') // « premier Robot 15 août »
     .replace(/^je dis(?=[ ,]+(?!que?(?![\p{L}])))/iu, 'jeudi'); // « Je dis Tom de 7h30 à 8h30 »
   return prenomsReconnus(heures, prenoms);
 }

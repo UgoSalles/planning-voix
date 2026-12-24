@@ -4,7 +4,7 @@ import { VERSION, type Action, type Enfant, type Exception, type Moment, type Pl
 
 export const NOMBRE_COULEURS = 10;
 
-export const planningVide = (): Planning => ({ version: VERSION, enfants: [], habitudes: [], exceptions: {} });
+export const planningVide = (): Planning => ({ version: VERSION, enfants: [], habitudes: [], exceptions: {}, vacances: [] });
 
 export const heureEnClair = (m: Moment) =>
   (typeof m === 'string' ? m : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`);
@@ -72,8 +72,12 @@ export const plagesDu = (planning: Planning, enfantId: string, date: DateISO): P
 
 export type Garde = { enfant: Enfant; plages: Plage[] };
 
-/** Les enfants présents, triés par heure d'arrivée. */
+export const NOUNOU = 'Nounou';
+export const enVacances = (planning: Planning, date: DateISO) => planning.vacances.includes(date);
+
+/** Les enfants présents, triés par heure d'arrivée. Personne pendant les vacances de la nounou. */
 export function gardesDu(planning: Planning, date: DateISO): Garde[] {
+  if (enVacances(planning, date)) return [];
   return planning.enfants
     .map((enfant) => ({ enfant, plages: plagesDu(planning, enfant.id, date) }))
     .filter((g) => g.plages.length > 0)
@@ -156,6 +160,10 @@ export function appliquer(planning: Planning, action: Action): Planning {
         enfantId: action.enfantId, jour, depuis: action.depuis, plages: ranger(action.plages),
       }));
       return { ...planning, habitudes: [...gardees, ...nouvelles] };
+    }
+    case 'changerVacances': {
+      const autres = planning.vacances.filter((d) => !action.dates.includes(d));
+      return { ...planning, vacances: action.enVacances ? [...autres, ...new Set(action.dates)].sort() : autres };
     }
     case 'annuler':
       return planning;

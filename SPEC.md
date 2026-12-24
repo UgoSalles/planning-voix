@@ -5,6 +5,7 @@ Planning de garde d'une assistante maternelle, sur son iPhone, modifié à la vo
 
 ## Écrans
 - **Semaine** (accueil) : toute la semaine tient en 390 × 844 sans défiler. Lundi à vendredi ; samedi et dimanche seulement s'il y a une garde. Aujourd'hui en jaune. Enfants triés par arrivée, prénom sur sa couleur. Jour vide : « Personne ».
+- **Vacances de la nounou** : fond vert pâle et « Nounou en vacances » à la place des enfants, dans la semaine, le mois et le jour.
 - **Mois** : une pastille par enfant (couleur et initiale), prénoms en légende.
 - **Jour** : frise, nombre d'enfants en même temps, remarques, liste des arrivées et départs. Une phrase sans date vise ce jour.
 - Bouton Semaine/Mois et micro toujours visibles. Glisser change de semaine, de mois ou de jour. Pincer va au mois, écarter revient à la semaine. L'appli revient à la semaine en cours après 10 minutes en arrière-plan.
@@ -46,6 +47,8 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 - Heure ambiguë (« part à 5 heures ») : choisie d'après l'horaire habituel et signalée.
 - **Petite phrase à la place d'une heure**, à l'arrivée ou au départ : « arrive à 8h et part après l'école », « part quand mamie arrive ». Texte libre, jamais choisi dans une liste, 8 mots au plus, gardé tel quel pour cet enfant, un jour ou toutes les semaines. Aucune heure n'est inventée ni demandée à sa place. Dans la vue du jour, la barre s'efface de ce côté et le nombre d'enfants est donné « environ ».
 - « Arrive avant 9h », « part après 17h » : gardés tels quels aussi. Si une heure et une phrase sont dites pour le même moment (« part à 16h30 après l'école »), l'heure est gardée et la phrase signalée.
+- **Vacances de la nounou.** L'utilisatrice s'appelle « Nounou » dans l'appli. « Vacances » ou « congés » avec des dates et aucun enfant nommé (« vacances du 8 au 19 février », « je suis en vacances… », « Nounou est en vacances… ») : toute la période est en vacances, week-ends compris. Sans dates : l'appli les demande. Les horaires des enfants restent enregistrés et reviennent après, ou avec « annule mes vacances » (tout, ou seulement les dates dites).
+- « Léo est en vacances… » et « les enfants sont en vacances… » ne concernent que les enfants. « Annule les vacances de Léo » remet ses horaires habituels.
 - Sur une période, un changement d'heures ne touche que les jours où l'enfant vient d'habitude.
 - « Ne vient pas le matin » garde l'après-midi à partir de 13h ; « pas l'après-midi » garde le matin jusqu'à 12h.
 - « Malade » est noté « absent », sans la raison (pas de donnée de santé).
@@ -73,6 +76,7 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 | 23/12/2026 | Moteur vocal gardé (Kroko), prénoms mieux favorisés | Mesuré contre Whisper small, Parakeet 0.6b, Canary 180m et FastConformer : aucun n'entend mieux les prénoms |
 | 23/12/2026 | Un prénom peut être écrit à la main | Demande d'ugo ; remplace « pas de formulaire » du cahier des charges, pour les prénoms seulement |
 | 24/12/2026 | Une petite phrase libre peut remplacer une heure (données en version 2) | Demande d'ugo ; « les heures toujours en chiffres » reste vrai quand une heure est dite |
+| 24/12/2026 | Vacances de la nounou (données en version 3) ; « je suis en vacances » ne marque plus chaque enfant absent | Demande d'ugo |
 
 ## Hors périmètre (à proposer, jamais à ajouter sans accord)
 Salaire, contrat, partage avec les parents, notifications.
