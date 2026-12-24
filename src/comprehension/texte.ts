@@ -2,6 +2,10 @@
 // 1. les nombres et les heures toujours en chiffres (« sept heures trente » devient « 7h30 ») ;
 // 2. les prénoms enregistrés, même si la dictée les écrit comme un mot courant (« tome » devient « Tom »).
 
+import { memePrenom } from './prononciation';
+import { prenomCourant } from './prenoms';
+import { sansAccent, son } from './son';
+
 const UNITES: Record<string, number> = {
   zéro: 0, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10,
   onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16,
@@ -62,33 +66,6 @@ function heuresEnChiffres(texte: string) {
     );
 }
 
-export const sansAccent = (s: string) => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/\p{M}/gu, '');
-
-/** Clé sonore approximative du français : deux mots qui se prononcent pareil ont la même clé. */
-export function son(brut: string, { enTete = false } = {}): string {
-  const cle = sansAccent(brut)
-    .replace(/[^a-z]/g, '')
-    .replace(/ph/g, 'f')
-    .replace(/ch|sh/g, '1')
-    .replace(/h/g, '')
-    .replace(/(e?au|o)(?=[^aeiouy]|$)/g, 'o')
-    .replace(/ou/g, '2')
-    .replace(/(ai|ei|ay|ey)(?![nm])/g, 'e')
-    .replace(/(er|ez|et|es)$/g, 'e')
-    .replace(/y/g, 'i')
-    .replace(/qu?/g, 'k')
-    .replace(/c(?=[ei])/g, 's')
-    .replace(/c/g, 'k')
-    .replace(/g(?=[ei])/g, 'j')
-    .replace(/z/g, 's')
-    .replace(/(.)\1+/g, '$1');
-  // Première moitié d'un prénom coupé (« les os » pour « Léo ») : sa fin se prononce.
-  if (enTete) return cle;
-  return cle
-    .replace(/([^aeiou])e$/, '$1')
-    .replace(/(?<=.)[tdxsp]$/, '');
-}
-
 // Mots utiles aux phrases de planning : jamais pris pour un prénom, même s'ils sonnent pareil.
 const PROTEGES = new Set(
   ('lundi mardi mercredi jeudi vendredi samedi dimanche janvier fevrier mars avril mai juin juillet aout septembre octobre '
@@ -130,7 +107,11 @@ function prenomsReconnus(texte: string, prenoms: string[]): string {
     }
     const colle = PROTEGES.has(sansAccent(m)) ? undefined : colles.get(son(m));
     if (colle) { sortie.push(colle); continue; }
-    const p = PROTEGES.has(sansAccent(m)) ? undefined : parSon.get(son(m));
+    // Un mot courant (« mari ») n'est pas un prénom : hors même clé sonore, il faut une majuscule ou un prénom courant.
+    const nomPossible = /^\p{Lu}/u.test(m) || prenomCourant(m) !== undefined;
+    const pareil = nomPossible ? prenoms.find((x) => memePrenom(x, m)) : undefined;
+    // « Louise » n'est pas « Louis » : un autre vrai prénom n'est jamais remplacé en silence.
+    const p = PROTEGES.has(sansAccent(m)) ? undefined : pareil ?? (prenomCourant(m) ? undefined : parSon.get(son(m)));
     if (!p) { sortie.push(m); continue; }
     // « une tome » : l'article vient de la dictée, pas de la phrase.
     if (sortie.length >= 2 && ARTICLE.test(sortie.at(-2) ?? '') && sortie.at(-1) === ' ') sortie.splice(-2, 2);
@@ -143,8 +124,8 @@ function prenomsReconnus(texte: string, prenoms: string[]): string {
 function corrigerEcoute(texte: string, prenoms: string[]): string {
   return texte
     // Un bout de prénom ajouté pendant le silence final : « Emma part à 16h30. Emm »
-    .replace(/(?<=\p{L}.*[\p{L}\d])[.,] (\p{L}{1,9})[.]?$/u, (tout, fin: string) =>
-      (prenoms.some((p) => son(p, { enTete: true }).startsWith(son(fin, { enTete: true })) || fin.startsWith(p)) ? '' : tout))
+    .replace(/^((?:\S+ ){3,}\S+)\. (\p{L}{1,9})[.]?$/u, (tout, debut: string, fin: string) =>
+      (!/enfant/i.test(debut) && prenoms.some((p) => son(p, { enTete: true }).startsWith(son(fin, { enTete: true })) || fin.startsWith(p)) ? debut : tout))
     .replace(mot('trent'), 'trente')
     .replace(/(\d{1,2}h)([34])(?!\d)/g, '$1$20') // « 16h3 » : la fin de « trente » a été coupée
     .replace(mot('(?:à )?(?:ses|ces|assez) heures'), 'à seize heures')

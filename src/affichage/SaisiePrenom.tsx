@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { enPrenom } from '../comprehension/commandes';
-import { sansAccent } from '../comprehension/texte';
+import { sansAccent } from '../comprehension/son';
 
 /** « jules » devient « Jules », « marie lou » devient « Marie-Lou ». Rend une chaîne vide si ce n'est pas un prénom. */
 export function nettoyerPrenom(saisi: string): string {

@@ -3,7 +3,8 @@
 import type { Enfant } from '../planning/types';
 import { aplatir, prenomProche } from './jetons';
 import { prenomCourant, prenomEntendu } from './prenoms';
-import { sansAccent } from './texte';
+import { memePrenom } from './prononciation';
+import { sansAccent } from './son';
 
 export type Commande =
   | { type: 'annuler' }
@@ -93,12 +94,14 @@ function nommes(suite: string): string[] | null {
 }
 
 /** « à Pauline », « siméonne », « d'homme » : le prénom courant le plus proche. Null si rien ne ressemble. */
-function devinerPrenom(suite: string): string | null {
+function devinerPrenom(suite: string, enfants: Enfant[]): string | null {
   const net = suite.replace(/[ .,!?]+$/, '');
   const mots = net.split(/[ ']+/).filter(Boolean);
   const premier = mots[0];
   if (!premier || mots.length > 3 || /\d/.test(net) || MAL_ECRIT.some((r) => r.test(aplatir(net)))) return null;
   if (mots.some((m) => TEMPS.test(sansAccent(m)))) return null;
+  const deja = enfants.find((e) => sansAccent(e.prenom) === sansAccent(net)) ?? enfants.find((e) => memePrenom(e.prenom, net));
+  if (deja) return deja.prenom;
   if (mots.length === 1) return prenomCourant(premier) ?? prenomEntendu(premier, 0.34) ?? null;
   if (prenomCourant(premier)) return null;
   return prenomEntendu(mots.join(''), 0.25) ?? null;
@@ -144,14 +147,14 @@ export function lireCommande(entendu: string, enfants: Enfant[]): Commande | nul
   if (nu?.[1] && !PAS_UN_PRENOM.test(nu[1])) {
     const autres = nommes(texte.slice(plat.indexOf(nu[1]) + nu[1].length, plat.indexOf(nu[1]) + nu[1].length + (nu[2] ?? '').length));
     const dit = original(nu, nu[1]);
-    if (autres) return { type: 'ajouter', prenom: devinerPrenom(dit) ?? enPrenom(dit), reste: '', ...(autres.length && { autres }) };
+    if (autres) return { type: 'ajouter', prenom: devinerPrenom(dit, enfants) ?? enPrenom(dit), reste: '', ...(autres.length && { autres }) };
   }
   const m = AJOUTER.exec(plat);
   if (!m && MAL_ECRIT.some((r) => r.test(plat))) return reecrire(texte, enfants);
   if (m) {
     const suite = texte.slice(plat.length - (m[1] ?? '').length);
     const mots = /^([\p{L}]+(?:-[\p{L}]+)*)(?: ([\p{L}]+))?/u.exec(suite);
-    const devine = devinerPrenom(suite);
+    const devine = devinerPrenom(suite, enfants);
     if (devine && /ajout|enregistr|cree|inscri|nouve/.test(plat)) return { type: 'ajouter', prenom: devine, reste: '' };
     if (!mots?.[1]) return /ajout|enregistr|cree|inscri|nouve/.test(plat) ? { type: 'ajouterSansPrenom' } : null;
     if (PAS_UN_PRENOM.test(sansAccent(mots[1]))) {

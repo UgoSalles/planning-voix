@@ -46,7 +46,7 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 - Sur une période, un changement d'heures ne touche que les jours où l'enfant vient d'habitude.
 - « Ne vient pas le matin » garde l'après-midi à partir de 13h ; « pas l'après-midi » garde le matin jusqu'à 12h.
 - « Malade » est noté « absent », sans la raison (pas de donnée de santé).
-- Prénom qui sonne comme celui d'**un seul** enfant enregistré, même écrit autrement : c'est lui, sans question, avec son orthographe. Question seulement si plusieurs enfants sonnent pareil, si le mot entendu est un autre prénom courant (« Théo » pour Léo) ou s'il ne ressemble à personne.
+- Prénom qui sonne comme celui d'**un seul** enfant enregistré, même écrit autrement (« Mathis » et « Matisse ») : c'est lui, sans question, avec son orthographe, dans toutes les commandes (`prononciation.ts`). Question seulement si plusieurs enfants ressemblent autant au mot entendu, si le mot entendu est un autre prénom courant (« Théo » pour Léo, « Louise » pour Louis) ou s'il ne ressemble à personne.
 - À l'ajout, un mot mal entendu est rapproché d'une liste de 700 prénoms courants (`prenoms.ts`) : « siméonne » donne Siméon.
 - Prénom inconnu : question. Un enfant n'est créé que sur un ordre clair (« ajoute… ») ou une réponse à cette question.
 - Mots non utilisés : montrés dans le récapitulatif.

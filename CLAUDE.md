@@ -4,7 +4,7 @@ Lire SPEC.md avant chaque modification, et le tenir à jour. Si une demande cont
 
 ## Quatre parties, remplaçables séparément
 - `src/ecoute` : voix vers texte. Contrat dans `types.ts`, moteur dans `moteurLocal.ts` et `public/moteur/`.
-- `src/comprehension` : texte vers actions. Fonction pure `comprendre(texte, contexte, reponses)`. `texte.ts` met au propre, `jetons.ts` découpe, `calendrier.ts` place les dates, `commandes.ts` gère la liste des enfants, `comprendre.ts` interprète.
+- `src/comprehension` : texte vers actions. Fonction pure `comprendre(texte, contexte, reponses)`. `texte.ts` met au propre, `jetons.ts` découpe, `prononciation.ts` reconnaît un même prénom écrit autrement, `calendrier.ts` place les dates, `commandes.ts` gère la liste des enfants, `comprendre.ts` interprète.
 - `src/planning` : données, dates, récapitulatif, stockage. Ne dépend d'aucune autre partie.
 - `src/affichage` : React. `useDialogue.ts` relie l'écoute, la compréhension et la validation.
 
