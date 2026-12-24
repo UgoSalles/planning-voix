@@ -35,8 +35,8 @@ function dates(liste: string[]): string {
   return groupes.map((g) => (g.length > 1 ? `${court(g[0] as string)}→${court(g.at(-1) as string)}` : court(g[0] as string))).join(',');
 }
 
-export function enCourt(actions: Action[]): string {
-  const noms = new Map(PLANNING.enfants.map((e) => [e.id, e.prenom]));
+export function enCourt(actions: Action[], planning = PLANNING): string {
+  const noms = new Map(planning.enfants.map((e) => [e.id, e.prenom]));
   return actions.map((a) => {
     switch (a.type) {
       case 'ajouterEnfant': noms.set(a.id, a.prenom); return `+${a.prenom}`;

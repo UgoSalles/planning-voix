@@ -162,7 +162,7 @@ function corrigerEcoute(texte: string, prenoms: string[]): string {
     // « repas à 9h45 », « que Léo par » : repart, part
     .replace(/(?<!\p{L})(?:repas|repars?|reparts) (?=à )/giu, 'repart ')
     .replace(/ par(?=[.]?$)/iu, ' part')
-    .replace(/ par a (?=\p{L}+ heures?|\d)/giu, ' part à ')
+    .replace(/ (?:par a|para) (?=\p{L}+ heures?|\d)/giu, ' part à ')
     // « 17h45 lundis » : sans « les » ni « tous », c'est un seul lundi
     .replace(mot(`(?<!(?:les|tous|mes|des|et|ou|le) )(${JOURS.join('|')})s`), '$1')
     // « les mardi et jeudi » : tous les mardis et jeudis
