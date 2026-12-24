@@ -1,8 +1,7 @@
 // Prénoms courants en France, liste générale. Elle sert à bien écrire un prénom ajouté à la voix
 // et à savoir si un mot entendu est un autre vrai prénom. Aucun lien avec les enfants gardés.
 
-import { ecartSonore } from './son';
-import { sansAccent, son } from './texte';
+import { ecartSonore, sansAccent, son } from './son';
 
 const PRENOMS = `
 Aaron Abel Adam Adrien Adèle Agathe Agnès Alba Albane Alessio Alex Alexandra Alexandre Alexia Alexis Alice Alicia Alix Aliya Aliénor Alma

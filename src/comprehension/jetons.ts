@@ -3,8 +3,9 @@
 
 import type { Enfant } from '../planning/types';
 import { JOURS, MOIS } from '../planning/dates';
+import { memePrenom } from './prononciation';
 import { ecartSonore } from './son';
-import { sansAccent, son } from './texte';
+import { sansAccent, son } from './son';
 
 /** Une date telle qu'elle est dite, pas encore placée dans le calendrier. */
 export type RefDate = {
@@ -224,13 +225,13 @@ const AVANCE = 0.12; // avance du premier sur le deuxième pour ne pas poser la 
 /** Les enfants dont le prénom sonne comme ce mot, ou presque. Un seul : c'est lui. Plusieurs : il faut demander. */
 export function prenomsProches(mot: string, enfants: Enfant[]): Enfant[] {
   const cle = son(mot);
-  if (cle.length < 2) return [];
+  if (mot.length < 2) return [];
   const tries = enfants
-    .map((e) => ({ e, ecart: ecartSonore(cle, son(e.prenom)) }))
+    .map((e) => ({ e, ecart: memePrenom(mot, e.prenom) ? 0 : Math.max(0.01, ecartSonore(cle, son(e.prenom))) }))
     .filter(({ ecart }) => ecart <= PROCHE)
     .sort((a, b) => a.ecart - b.ecart);
   const premier = tries[0]?.ecart ?? 0;
-  return tries.filter(({ ecart }) => ecart === premier || (premier > 0 && ecart - premier < AVANCE)).map(({ e }) => e);
+  return tries.filter(({ ecart }) => ecart === premier || (premier > 0.01 && ecart - premier < AVANCE)).map(({ e }) => e);
 }
 export const prenomProche = (mot: string, enfants: Enfant[]): Enfant | undefined => prenomsProches(mot, enfants)[0];
 

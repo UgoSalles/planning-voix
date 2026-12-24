@@ -10,7 +10,9 @@ import { Demande, Echec, finDePeriode, lireReponseDate, placer, placerPeriode, p
 import { enPrenom, lireCommande } from './commandes';
 import { decouper, prenomsProches, type Heure, type Jeton, type RefDate, type Sens } from './jetons';
 import { prenomCourant } from './prenoms';
-import { mettreAuPropre, sansAccent, son } from './texte';
+import { memePrenom } from './prononciation';
+import { sansAccent } from './son';
+import { mettreAuPropre } from './texte';
 import type { Choix, Contexte, Question, Reponses, Resultat } from './types';
 
 type HeureDite = { heure: Heure; sens?: Sens | undefined };
@@ -93,7 +95,7 @@ class Lecture {
     // Un seul enfant sonne comme ça : c'est lui, le récapitulatif montre son prénom. Sauf si le mot
     // entendu est un autre vrai prénom (« Théo » quand seul Léo est enregistré).
     const seul = proches.length === 1 ? proches[0] : undefined;
-    if (seul && (son(seul.prenom) === son(mot) || !prenomCourant(mot))) return seul.id;
+    if (seul && (memePrenom(seul.prenom, mot) || !prenomCourant(mot))) return seul.id;
     const ajouter: Choix[] = ajoutPossible ? [{ valeur: 'ajouter', libelle: `Ajouter ${prenom}` }] : [];
     const liste = (proches.length ? proches : enfants.slice(0, 6)).map((e) => ({ valeur: e.id, libelle: e.prenom }));
     if (!liste.length && !ajouter.length) throw new Echec(`Je ne connais pas ${prenom}.`);
@@ -139,7 +141,7 @@ class Lecture {
         }
         case 'ajouter': {
           const existant = this.planning.enfants.find((e) => sansAccent(e.prenom) === sansAccent(commande.prenom))
-            ?? this.planning.enfants.find((e) => son(e.prenom) === son(commande.prenom));
+            ?? this.planning.enfants.find((e) => memePrenom(e.prenom, commande.prenom));
           if (commande.aEcrire) {
             this.saisie = { type: 'ecrirePrenom', prenom: commande.prenom, ...(existant && { enfantId: existant.id }) };
             return;
