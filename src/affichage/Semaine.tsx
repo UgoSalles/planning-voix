@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { JOURS, dateTitre, jourDuMois, jourSemaine, semaineDe, type DateISO } from '../planning/dates';
+import { JOURS, dateTitre, ferie, jourDuMois, jourSemaine, semaineDe, type DateISO } from '../planning/dates';
 import { NOUNOU, aUnePhrase, enVacances, exceptionDe, gardesDu, habituel, plageEnClair, type Garde } from '../planning/planning';
 import type { Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
@@ -69,7 +69,7 @@ export function Semaine({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
           <button
             key={date} type="button" className={`jour${estAujourdhui ? ' jour-actuel' : ''}${nounouAbsente ? ' jour-vacances' : ''}`} style={{ minHeight: hauteurJour(nombreLignes(jour), reglage) }}
             onClick={() => ouvrirJour(date)}
-            aria-label={`${dateTitre(date)}${estAujourdhui ? ', aujourd’hui' : ''} : ${gardes.map((g) => `${g.enfant.prenom} ${horaires(g)}`).join(', ') || (nounouAbsente ? 'nounou en vacances' : 'personne')}`}
+            aria-label={`${dateTitre(date)}${estAujourdhui ? ', aujourd’hui' : ''} : ${gardes.map((g) => `${g.enfant.prenom} ${horaires(g)}`).join(', ') || (nounouAbsente ? 'nounou en vacances' : ferie(date) ? 'jour férié' : 'personne')}`}
           >
             <span className="jour-date">
               <span className="jour-nom">{(JOURS[jourSemaine(date) - 1] as string).slice(0, 3)}.</span>
@@ -88,7 +88,7 @@ export function Semaine({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
               ))}
               {reste > 0 && <span className="garde-reste">+{reste}</span>}
               {nounouAbsente ? <span className="vacances">{NOUNOU} en vacances</span>
-                : gardes.length === 0 && <span className="personne">Personne{absents.length > 0 && ', vacances'}</span>}
+                : gardes.length === 0 && <span className="personne">{ferie(date) ? 'Jour férié' : 'Personne'}{absents.length > 0 && ', vacances'}</span>}
             </span>
           </button>
         );
