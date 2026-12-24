@@ -1,5 +1,5 @@
 import type { DateISO } from './dates';
-import { jourSemaine } from './dates';
+import { ajouterJours, intervalle, jourSemaine, lundiDe } from './dates';
 import { VERSION, type Action, type Enfant, type Exception, type Moment, type Plage, type Planning } from './types';
 
 export const NOMBRE_COULEURS = 10;
@@ -82,6 +82,13 @@ export function gardesDu(planning: Planning, date: DateISO): Garde[] {
     .map((enfant) => ({ enfant, plages: plagesDu(planning, enfant.id, date) }))
     .filter((g) => g.plages.length > 0)
     .sort((a, b) => placeDebut(a.plages[0] as Plage) - placeDebut(b.plages[0] as Plage) || a.enfant.prenom.localeCompare(b.enfant.prenom, 'fr'));
+}
+
+/** La date à montrer en ouvrant l'appli : aujourd'hui, ou lundi prochain le week-end s'il ne reste personne à garder d'ici là. */
+export function dateAccueil(planning: Planning, aujourdhui: DateISO): DateISO {
+  const lundiSuivant = ajouterJours(lundiDe(aujourdhui), 7);
+  const resteQuelquun = intervalle(aujourdhui, ajouterJours(lundiSuivant, -1)).some((d) => gardesDu(planning, d).length > 0);
+  return jourSemaine(aujourdhui) > 5 && !resteQuelquun ? lundiSuivant : aujourdhui;
 }
 
 /** Le plus grand nombre d'enfants en même temps, et les moments où cela arrive. */

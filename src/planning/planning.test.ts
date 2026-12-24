@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { AUJOURDHUI, PLANNING } from '../comprehension/essais';
 import { aujourdhuiParis, intervalle, semaineDe } from './dates';
-import { affluence, appliquer, gardesDu, plagesDu, plagesEnClair } from './planning';
+import { affluence, appliquer, dateAccueil, gardesDu, plagesDu, plagesEnClair } from './planning';
 import { ligneEnClair, recapituler } from './recap';
 import { depuisSauvegarde, migrer, versSauvegarde } from './stockage';
 
@@ -79,4 +79,13 @@ describe('sauvegarde', () => {
     expect(() => migrer({ ...PLANNING, habitudes: [{ enfantId: 'x' }] })).toThrow('abîmé');
     expect(() => migrer({ ...PLANNING, version: 99 })).toThrow('plus récente');
   });
+});
+
+test('le week-end, l’appli ouvre sur la semaine qui arrive', () => {
+  expect(dateAccueil(PLANNING, '2027-01-08')).toBe('2027-01-08'); // vendredi
+  expect(dateAccueil(PLANNING, '2027-01-09')).toBe('2027-01-11');
+  expect(dateAccueil(PLANNING, '2027-01-10')).toBe('2027-01-11');
+  const samedi = appliquer(PLANNING, { type: 'changerJours', enfantId: 'leo', dates: ['2027-01-09'], plages: [{ debut: 480, fin: 720 }] });
+  expect(dateAccueil(samedi, '2027-01-09')).toBe('2027-01-09');
+  expect(dateAccueil(samedi, '2027-01-10')).toBe('2027-01-11');
 });

@@ -8,7 +8,8 @@ Planning de garde d'une assistante maternelle, sur son iPhone, modifié à la vo
 - **Vacances de la nounou** : fond vert pâle et « Nounou en vacances » à la place des enfants, dans la semaine, le mois et le jour.
 - **Mois** : une pastille par enfant (couleur et initiale), prénoms en légende.
 - **Jour** : frise, nombre d'enfants en même temps, remarques, liste des arrivées et départs. Une phrase sans date vise ce jour.
-- Bouton Semaine/Mois et micro toujours visibles. Glisser change de semaine, de mois ou de jour. Pincer va au mois, écarter revient à la semaine. L'appli revient à la semaine en cours après 10 minutes en arrière-plan.
+- Bouton Semaine/Mois et micro toujours visibles. Glisser change de semaine, de mois ou de jour. Pincer va au mois, écarter revient à la semaine. L'appli revient à la semaine d'accueil après 10 minutes en arrière-plan.
+- **Semaine d'accueil** : la semaine en cours. Le samedi et le dimanche, la semaine qui arrive, sauf s'il reste un enfant à garder ce week-end (demande d'ugo du 24/12/2026).
 
 ## Présentation de la semaine (`src/affichage/repartir.ts`)
 - Un tableau calme : trait de couleur, prénom, heures, aux mêmes colonnes tous les jours. Pas d'aplats de couleur (retour d'ugo : « hyper brouillon »).
