@@ -4,7 +4,7 @@ import type { EtatMoteur } from '../ecoute/types';
 import {
   MOIS, jourSemaine, suite, ajouterJours, ajouterMois, aujourdhuiParis, dateTitre, jourDuMois, lundiDe, mois, moisTitre, type DateISO,
 } from '../planning/dates';
-import { appliquerTout, nouvelId, planningVide } from '../planning/planning';
+import { appliquerTout, dateAccueil, nouvelId, planningVide } from '../planning/planning';
 import { ligneEnClair } from '../planning/recap';
 import { ajouterEtape, enregistrer, proteger, type Etat } from '../planning/stockage';
 import type { Action } from '../planning/types';
@@ -20,7 +20,7 @@ import { useDialogue } from './useDialogue';
 import { useGestes } from './useGestes';
 
 const DUREE_MESSAGE = 8000;
-const RETOUR_ACCUEIL = 10 * 60_000; // après 10 min en arrière-plan, l'appli rouvre sur la semaine en cours
+const RETOUR_ACCUEIL = 10 * 60_000; // après 10 min en arrière-plan, l'appli rouvre sur la semaine d'accueil
 const RAPPEL_SAUVEGARDE = 30; // jours
 
 let surMoteur: (etat: EtatMoteur) => void = () => {};
@@ -55,7 +55,7 @@ export function App({ initial }: { initial: Etat | null }) {
   const enEssai = essai !== null;
   const [aujourdhui, setAujourdhui] = useState(aujourdhuiParis);
   const [vue, setVue] = useState<'semaine' | 'mois'>('semaine');
-  const [ancre, setAncre] = useState<DateISO>(aujourdhui);
+  const [ancre, setAncre] = useState<DateISO>(() => dateAccueil(etat.planning, aujourdhui));
   const [jour, setJour] = useState<DateISO | null>(null);
   const [sens, setSens] = useState<'avant' | 'apres' | ''>('');
   const [moteur, setMoteur] = useState<EtatMoteur>({ etat: 'chargement', part: 0 });
@@ -81,13 +81,15 @@ export function App({ initial }: { initial: Etat | null }) {
 
   // Le jour peut changer pendant que l'appli est ouverte ou en arrière-plan.
   const cacheDepuis = useRef(0);
+  const planningActuel = useRef(planning);
+  useEffect(() => { planningActuel.current = planning; }, [planning]);
   useEffect(() => {
     const verifier = () => {
       const maintenant = aujourdhuiParis();
       const revenir = !document.hidden && cacheDepuis.current > 0 && Date.now() - cacheDepuis.current > RETOUR_ACCUEIL;
       cacheDepuis.current = document.hidden ? Date.now() : 0;
       setAujourdhui(maintenant);
-      if (revenir) { setVue('semaine'); setJour(null); setAncre(maintenant); setSens(''); }
+      if (revenir) { setVue('semaine'); setJour(null); setAncre(dateAccueil(planningActuel.current, maintenant)); setSens(''); }
     };
     const minuterie = setInterval(() => setAujourdhui(aujourdhuiParis()), 60_000);
     document.addEventListener('visibilitychange', verifier);
@@ -172,7 +174,7 @@ export function App({ initial }: { initial: Etat | null }) {
   // ————— Tuto —————
   const accueillir = () => { setJour(null); setVue('semaine'); setAncre(aujourdhui); setSens(''); setMessage(null); };
   const commencerTuto = () => { accueillir(); setEssai(etatVide()); setTuto(0); };
-  const quitterTuto = () => { noterTutoVu(); dialogue.fermer(); accueillir(); setEssai(null); setTuto(null); };
+  const quitterTuto = () => { noterTutoVu(); dialogue.fermer(); accueillir(); setAncre(dateAccueil(reel.planning, aujourdhui)); setEssai(null); setTuto(null); };
   const etape = typeof tuto === 'number' ? ETAPES[tuto] : undefined;
   const suivante = (n: number) => setTuto(n + 1 < ETAPES.length ? n + 1 : 'fin');
   useEffect(() => {
