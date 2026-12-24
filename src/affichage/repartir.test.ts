@@ -37,3 +37,25 @@ test('au-delà, le texte reste à 16 px, rien ne dépasse et le reste est compt�
   expect(r.jours.map((j, i) => (visibles(r)[i] as number) + j.reste)).toEqual([11, 1, 16, 3, 7]);
   expect(r.jours.some((j) => j.reste > 0)).toBe(true);
 });
+
+// Une petite phrase à la place d'une heure : 145 à 16 px, ou 400 pour une très longue.
+const avecPhrases = (...j: string[][]) => repartir(j.map((x, n) => x.map((e) => `${e}@${n}`)), IPHONE_13, (e, taille) => {
+  const m = mesurer(e, taille);
+  return e.startsWith('p') || e.startsWith('longue') ? { ...m, heures: [(e.startsWith('p') ? 145 : 400) * (taille / 16)], phrase: true } : m;
+});
+test('sept enfants chaque jour, dont trois avec une petite phrase : tout tient sans défiler', () => {
+  const r = avecPhrases(...Array.from({ length: 5 }, () => ['p0', 'p1', 'p2', ...jour(4)]));
+  expect(r.defile).toBe(false);
+  expect(visibles(r)).toEqual([7, 7, 7, 7, 7]);
+  expect(hauteur(r)).toBeLessThanOrEqual(671);
+});
+test('sept petites phrases chaque jour : tout le monde reste visible, la semaine défile', () => {
+  const r = avecPhrases(...Array.from({ length: 5 }, () => Array.from({ length: 7 }, (_, i) => `p${i}`)));
+  expect(r.defile).toBe(true);
+  expect(visibles(r)).toEqual([7, 7, 7, 7, 7]);
+});
+test('une phrase très longue passe sur deux lignes sans réduire le texte des autres', () => {
+  const r = avecPhrases(['longue', ...jour(2)], jour(2));
+  expect(r.reglage.taille).toBe(20);
+  expect(r.jours[0]?.doubles).toEqual([true, false, false]);
+});

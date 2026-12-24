@@ -1,22 +1,51 @@
 import type { DateISO } from './dates';
 import { jourSemaine } from './dates';
-import { VERSION, type Action, type Enfant, type Exception, type Plage, type Planning } from './types';
+import { VERSION, type Action, type Enfant, type Exception, type Moment, type Plage, type Planning } from './types';
 
 export const NOMBRE_COULEURS = 10;
 
 export const planningVide = (): Planning => ({ version: VERSION, enfants: [], habitudes: [], exceptions: {} });
 
-export const heureEnClair = (minutes: number) =>
-  `${Math.floor(minutes / 60)}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`;
-export const plageEnClair = (p: Plage) => `${heureEnClair(p.debut)}–${heureEnClair(p.fin)}`;
+export const heureEnClair = (m: Moment) =>
+  (typeof m === 'string' ? m : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`);
+export const aUnePhrase = (p: Plage) => typeof p.debut === 'string' || typeof p.fin === 'string';
+export const plageEnClair = (p: Plage) => `${heureEnClair(p.debut)}${aUnePhrase(p) ? ' – ' : '–'}${heureEnClair(p.fin)}`;
 export const plagesEnClair = (plages: Plage[]) => (plages.length ? plages.map(plageEnClair).join(' et ') : 'absent');
 
-/** Trie, et réunit les passages qui se touchent ou se chevauchent. */
+// Où ranger une petite phrase dans la journée. Sert seulement à trier et à dessiner la frise :
+// cette heure n'est jamais affichée ni enregistrée.
+const REPERES: [RegExp, number][] = [
+  [/reveil|matin|petit[- ]dej|avant (?:l'ecole|la classe)|creche/, 7 * 60 + 30],
+  [/apres[- ]midi/, 15 * 60],
+  [/midi|repas|dejeuner|cantine|manger/, 12 * 60],
+  [/sieste|dodo/, 14 * 60],
+  [/ecole|classe|gouter|recre/, 16 * 60 + 30],
+  [/soir|travail|boulot|diner|bain|journee/, 18 * 60],
+];
+const placeDe = (phrase: string) => {
+  const plat = phrase.normalize('NFD').replace(/\p{M}/gu, '').replace(/’/g, "'").toLowerCase();
+  const heure = /(\d{1,2})h(\d\d)?/.exec(plat); // « après 17h »
+  if (heure) return Number(heure[1]) * 60 + Number(heure[2] ?? 0);
+  return REPERES.find(([motif]) => motif.test(plat))?.[1];
+};
+export function placeDebut({ debut, fin }: Plage): number {
+  if (typeof debut === 'number') return debut;
+  const place = placeDe(debut);
+  return typeof fin === 'number' ? Math.min(place ?? fin - 60, fin - 15) : place ?? 9 * 60;
+}
+export function placeFin(p: Plage): number {
+  return typeof p.fin === 'number' ? p.fin : Math.max(placeDe(p.fin) ?? 18 * 60, placeDebut(p) + 30);
+}
+
+/** Trie, et réunit les passages qui se touchent ou se chevauchent. Une phrase n'est jamais fondue dans une heure. */
 export function ranger(plages: Plage[]): Plage[] {
   const resultat: Plage[] = [];
-  for (const p of [...plages].sort((a, b) => a.debut - b.debut)) {
+  for (const p of [...plages].sort((a, b) => placeDebut(a) - placeDebut(b))) {
     const precedente = resultat.at(-1);
-    if (precedente && p.debut <= precedente.fin) precedente.fin = Math.max(precedente.fin, p.fin);
+    if (precedente && memesPlages([precedente], [p])) continue;
+    if (precedente && typeof precedente.fin === 'number' && typeof p.debut === 'number' && p.debut <= precedente.fin) {
+      precedente.fin = typeof p.fin === 'number' ? Math.max(precedente.fin, p.fin) : p.fin;
+    }
     else resultat.push({ ...p });
   }
   return resultat;
@@ -48,18 +77,18 @@ export function gardesDu(planning: Planning, date: DateISO): Garde[] {
   return planning.enfants
     .map((enfant) => ({ enfant, plages: plagesDu(planning, enfant.id, date) }))
     .filter((g) => g.plages.length > 0)
-    .sort((a, b) => (a.plages[0]?.debut ?? 0) - (b.plages[0]?.debut ?? 0) || a.enfant.prenom.localeCompare(b.enfant.prenom, 'fr'));
+    .sort((a, b) => placeDebut(a.plages[0] as Plage) - placeDebut(b.plages[0] as Plage) || a.enfant.prenom.localeCompare(b.enfant.prenom, 'fr'));
 }
 
 /** Le plus grand nombre d'enfants en même temps, et les moments où cela arrive. */
 export function affluence(gardes: Garde[]): { nombre: number; quand: Plage[] } {
-  const bornes = [...new Set(gardes.flatMap((g) => g.plages.flatMap((p) => [p.debut, p.fin])))].sort((a, b) => a - b);
+  const bornes = [...new Set(gardes.flatMap((g) => g.plages.flatMap((p) => [placeDebut(p), placeFin(p)])))].sort((a, b) => a - b);
   let nombre = 0;
   let quand: Plage[] = [];
   for (let i = 0; i + 1 < bornes.length; i++) {
     const debut = bornes[i] as number;
     const fin = bornes[i + 1] as number;
-    const presents = gardes.filter((g) => g.plages.some((p) => p.debut <= debut && p.fin >= fin)).length;
+    const presents = gardes.filter((g) => g.plages.some((p) => placeDebut(p) <= debut && placeFin(p) >= fin)).length;
     if (presents > nombre) { nombre = presents; quand = []; }
     if (presents === nombre && presents > 0) quand.push({ debut, fin });
   }

@@ -1,7 +1,7 @@
 // Le planning reste sur le téléphone, dans IndexedDB. Un seul document, avec sa version.
 
 import type { DateISO } from './dates';
-import { VERSION, type Planning } from './types';
+import { VERSION, type Moment, type Planning } from './types';
 
 /** Une modification validée : ce qu'il y avait avant, pour pouvoir y revenir. */
 export type Etape = { avant: Planning; resume: string };
@@ -21,13 +21,18 @@ const CLE = 'courant';
 
 const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const estDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
+const estMoment = (v: unknown): v is Moment => Number.isInteger(v) || (typeof v === 'string' && v.trim() !== '');
 const sontPlages = (v: unknown) =>
-  Array.isArray(v) && v.every((p) => estObjet(p) && Number.isInteger(p.debut) && Number.isInteger(p.fin) && (p.debut as number) < (p.fin as number));
+  Array.isArray(v) && v.every((p) => estObjet(p) && estMoment(p.debut) && estMoment(p.fin)
+    && (typeof p.debut === 'string' || typeof p.fin === 'string' || p.debut < p.fin));
 
 export class DonneesIllisibles extends Error {}
 
 /** Passages d'une version à la suivante. Ne jamais modifier un passage déjà publié : en ajouter un. */
-const MIGRATIONS: Record<number, (ancien: Record<string, unknown>) => Record<string, unknown>> = {};
+const MIGRATIONS: Record<number, (ancien: Record<string, unknown>) => Record<string, unknown>> = {
+  // Une arrivée ou un départ peut être une petite phrase. Les heures déjà enregistrées ne changent pas.
+  1: (ancien) => ({ ...ancien, version: 2 }),
+};
 
 /** Amène un planning enregistré à la version actuelle, et refuse ce qui est abîmé plutôt que de le perdre. */
 export function migrer(brut: unknown): Planning {

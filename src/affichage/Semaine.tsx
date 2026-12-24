@@ -1,13 +1,17 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { JOURS, dateTitre, jourDuMois, jourSemaine, semaineDe, type DateISO } from '../planning/dates';
-import { exceptionDe, gardesDu, habituel, plageEnClair, type Garde } from '../planning/planning';
+import { aUnePhrase, exceptionDe, gardesDu, habituel, plageEnClair, type Garde } from '../planning/planning';
 import type { Planning } from '../planning/types';
 import { Etiquette } from './Etiquette';
-import { hauteurJour, repartir } from './repartir';
+import { hauteurJour, nombreLignes, repartir } from './repartir';
 
 type Props = { planning: Planning; ancre: DateISO; aujourdhui: DateISO; ouvrirJour: (d: DateISO) => void };
 
 export const horaires = (g: Garde) => g.plages.map(plageEnClair).join(', ');
+
+/** Avec une petite phrase, chaque passage a sa ligne : deux passages n'y tiendraient pas. */
+const lignesDe = (g: Garde): Garde[] => (g.plages.length > 1 && g.plages.some(aUnePhrase) ? g.plages.map((p) => ({ ...g, plages: [p] })) : [g]);
+const cle = (g: Garde) => `${g.enfant.id} ${horaires(g)}`;
 
 /** Colonne de la date et marge de droite, comme dans style.css. */
 const COLONNE_DATE = 50;
@@ -44,23 +48,25 @@ export function Semaine({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
     }))
     // Le week-end n'apparaît que s'il y a une garde.
     .filter(({ date, gardes }) => jourSemaine(date) <= 5 || gardes.length > 0), [planning, ancre]);
-  const { reglage, jours: places, prenom, heures, moities } = useMemo(() => repartir(
-    jours.map((j) => j.gardes), { largeur: place.largeur - COLONNE_DATE - BORD, hauteur: place.hauteur },
+  const { reglage, jours: places, prenom, heures, moities, defile } = useMemo(() => repartir(
+    jours.map((j) => j.gardes.flatMap(lignesDe)), { largeur: place.largeur - COLONNE_DATE - BORD, hauteur: place.hauteur },
     (g, t) => ({
       prenom: largeurTexte(g.enfant.prenom, POLICE.prenom, t, place.police) + TRAIT,
       heures: g.plages.map((p) => largeurTexte(plageEnClair(p), POLICE.heures, t, place.police) + 1),
+      phrase: g.plages.some(aUnePhrase),
     }),
   ), [jours, place]);
   const mesures = { '--taille': `${reglage.taille}px`, '--ligne': `${reglage.ligne}px`, '--prenom': `${prenom}px`, '--heures': `${heures}px` };
 
   return (
-    <div className="semaine" ref={cadre} style={mesures as React.CSSProperties}>
+    <div className={`semaine${defile ? ' semaine-defile' : ''}`} ref={cadre} style={mesures as React.CSSProperties}>
       {jours.map(({ date, gardes, enVacances }, i) => {
-        const { lignes, reste } = places[i] as (typeof places)[number];
+        const jour = places[i] as (typeof places)[number];
+        const { lignes, doubles, reste } = jour;
         const estAujourdhui = date === aujourdhui;
         return (
           <button
-            key={date} type="button" className={`jour${estAujourdhui ? ' jour-actuel' : ''}`} style={{ minHeight: hauteurJour(lignes.length + (reste ? 1 : 0), reglage) }}
+            key={date} type="button" className={`jour${estAujourdhui ? ' jour-actuel' : ''}`} style={{ minHeight: hauteurJour(nombreLignes(jour), reglage) }}
             onClick={() => ouvrirJour(date)}
             aria-label={`${dateTitre(date)}${estAujourdhui ? ', aujourd’hui' : ''} : ${gardes.map((g) => `${g.enfant.prenom} ${horaires(g)}`).join(', ') || 'personne'}`}
           >
@@ -69,10 +75,10 @@ export function Semaine({ planning, ancre, aujourdhui, ouvrirJour }: Props) {
               <span className="jour-numero">{jourDuMois(date)}</span>
             </span>
             <span className="jour-gardes">
-              {lignes.map((ligne) => (
-                <span className={`ligne ligne-${moities}`} key={ligne[0]?.enfant.id}>
+              {lignes.map((ligne, k) => (
+                <span className={`ligne ligne-${moities}${ligne.some((g) => g.plages.some(aUnePhrase)) ? ' ligne-phrase' : ''}${doubles[k] ? ' ligne-haute' : ''}`} key={ligne[0] && cle(ligne[0])}>
                   {ligne.map((g) => (
-                    <span className={`garde garde-${g.plages.length > 1 ? 'double' : 'simple'}`} key={g.enfant.id}>
+                    <span className={`garde garde-${g.plages.some(aUnePhrase) ? 'phrase' : g.plages.length > 1 ? 'double' : 'simple'}`} key={cle(g)}>
                       <Etiquette enfant={g.enfant} />
                       {g.plages.map((p) => <span className="heures" key={p.debut}>{plageEnClair(p)}</span>)}
                     </span>

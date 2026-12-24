@@ -14,6 +14,7 @@ Planning de garde d'une assistante maternelle, sur son iPhone, modifié à la vo
 - Petit bouton micro (52 px) et barres fines, pour laisser la hauteur aux jours.
 - Texte de 20 à 16 px, jamais moins : la plus grande taille où tout tient.
 - Un enfant par ligne tant que la semaine tient. Sinon les jours les plus chargés passent sur deux moitiés : prénom à gauche, heures à droite. Un enfant qui vient deux fois prend la ligne.
+- Petite phrase à la place d'une heure : « 8h – après l'école ». Elle prend la largeur qu'il lui faut, et deux lignes si elle est très longue. Deux passages avec une phrase : une ligne chacun. Si les phrases sont trop nombreuses pour l'écran, la semaine défile de haut en bas plutôt que de cacher un enfant.
 - 7 enfants par jour tiennent, même du lundi au vendredi avec 3 enfants en deux passages. Au-delà, les premiers puis « +2 ».
 
 ## Thème
@@ -43,6 +44,8 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 - « Le mardi », « du lundi au vendredi » avec des heures : une fois ou toutes les semaines ? Question.
 - L'horaire habituel ne change qu'avec « tous les », « à partir de », « désormais », ou après la question. Jamais les jours passés.
 - Heure ambiguë (« part à 5 heures ») : choisie d'après l'horaire habituel et signalée.
+- **Petite phrase à la place d'une heure**, à l'arrivée ou au départ : « arrive à 8h et part après l'école », « part quand mamie arrive ». Texte libre, jamais choisi dans une liste, 8 mots au plus, gardé tel quel pour cet enfant, un jour ou toutes les semaines. Aucune heure n'est inventée ni demandée à sa place. Dans la vue du jour, la barre s'efface de ce côté et le nombre d'enfants est donné « environ ».
+- « Arrive avant 9h », « part après 17h » : gardés tels quels aussi. Si une heure et une phrase sont dites pour le même moment (« part à 16h30 après l'école »), l'heure est gardée et la phrase signalée.
 - Sur une période, un changement d'heures ne touche que les jours où l'enfant vient d'habitude.
 - « Ne vient pas le matin » garde l'après-midi à partir de 13h ; « pas l'après-midi » garde le matin jusqu'à 12h.
 - « Malade » est noté « absent », sans la raison (pas de donnée de santé).
@@ -69,6 +72,7 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 | 23/12/2026 | On valide avant, puis plus aucun message (« C'est noté » enlevé) | Demande d'ugo |
 | 23/12/2026 | Moteur vocal gardé (Kroko), prénoms mieux favorisés | Mesuré contre Whisper small, Parakeet 0.6b, Canary 180m et FastConformer : aucun n'entend mieux les prénoms |
 | 23/12/2026 | Un prénom peut être écrit à la main | Demande d'ugo ; remplace « pas de formulaire » du cahier des charges, pour les prénoms seulement |
+| 24/12/2026 | Une petite phrase libre peut remplacer une heure (données en version 2) | Demande d'ugo ; « les heures toujours en chiffres » reste vrai quand une heure est dite |
 
 ## Hors périmètre (à proposer, jamais à ajouter sans accord)
 Salaire, contrat, partage avec les parents, notifications.

@@ -52,6 +52,16 @@ describe('sauvegarde', () => {
   test('aller et retour', () => {
     expect(depuisSauvegarde(versSauvegarde(PLANNING, AUJOURDHUI))).toEqual({ planning: PLANNING, date: AUJOURDHUI });
   });
+  test('un planning de la version 1 garde toutes ses heures', () => {
+    expect(migrer({ ...PLANNING, version: 1 })).toEqual(PLANNING);
+  });
+  test('une petite phrase est gardée telle quelle, et reprise d’une sauvegarde', () => {
+    const plages = [{ debut: 480, fin: 'après l’école' }];
+    const p = appliquer(PLANNING, { type: 'changerHabitude', enfantId: 'leo', jours: [1], depuis: '2027-01-01', plages });
+    expect(depuisSauvegarde(versSauvegarde(p, '2027-01-06')).planning).toEqual(p);
+    expect(plagesDu(p, 'leo', '2027-01-11')).toEqual(plages);
+    expect(() => migrer({ ...p, habitudes: [{ enfantId: 'leo', jour: 1, depuis: '2027-01-01', plages: [{ debut: 480, fin: '' }] }] })).toThrow('abîmé');
+  });
   test('un fichier étranger ou abîmé est refusé', () => {
     expect(() => depuisSauvegarde('coucou')).toThrow('pas une sauvegarde');
     expect(() => depuisSauvegarde('{"a":1}')).toThrow('pas une sauvegarde');
