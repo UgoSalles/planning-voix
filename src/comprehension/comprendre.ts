@@ -60,6 +60,13 @@ const aEnClair = (m: Moment) => (typeof m === 'string' ? m : `à ${heureEnClair(
 const enOrdre = (debut: Moment, fin: Moment) => typeof debut === 'string' || typeof fin === 'string' || debut < fin;
 
 const aUnSujet = (p: Proposition) => p.enfants.length > 0 || p.tous || p.nounou;
+/** « Non », « pardon », « plutôt » : la phrase corrige la précédente. */
+const CORRIGE = /^(?:(?:ah|oh|euh|ben|bah|mais|ouais|attends)[ ,]+)*(?:(?:non|pardon|ou plutôt|plutôt|enfin|en fait|finalement|je (?:veux|voulais) dire|je me suis tromp\p{L}*)(?!\p{L})[ ,.]*)+/iu;
+const LIEN = /^(?:(?:euh|ben|bah|voilà|ok|oui)[ ,]+)*(?:et|puis|ensuite|mais|sauf|aussi)(?!\p{L})|(?:aussi|également|non plus)[ .!?]*$/iu;
+const PAREIL = /(?<!\p{L})(?:c['’]est |tu (?:fais|mets) |fais |mets )?(?:pareil|idem|(?:la )?même chose|les mêmes (?:horaires|heures)|le même horaire)(?: (?:que|qu['’]) ?\p{L}+)?(?!\p{L})/iu;
+/** « Non, pas Léo, Emma » : ce qui est refusé est oublié. */
+const PAS_CA = /(^(?:ah |ben |bah )?non,?|c['’]est|,) pas (?:le |la |à |pour )?(?:\p{L}+|\d{1,2}h\d*)(?=[ ,.]|$),?(?: (?:mais|c['’]est))?/iu;
+
 const DATES_VACANCES = 'Dis-moi aussi les dates, par exemple : « Vacances du 8 au 19 février ».';
 
 const LONGUES = /^(?:matin|soir)$/;
@@ -74,11 +81,14 @@ class Lecture {
   /** « Week-ends compris », « 7 jours sur 7 ». */
   private reposCompris = false;
   saisie?: Extract<Resultat, { type: 'ecrirePrenom' }>;
-  readonly repere: Repere;
+  repere: Repere;
   planning: Planning;
   private readonly touches = new Set<string>();
 
-  constructor(private readonly contexte: Contexte, private readonly reponses: Reponses) {
+  /** La phrase complète la précédente. */
+  suivi = false;
+
+  constructor(private readonly contexte: Contexte, private reponses: Reponses) {
     this.planning = contexte.planning;
     this.repere = { aujourdhui: contexte.aujourdhui, reponses, notes: this.notes };
   }
@@ -139,15 +149,158 @@ class Lecture {
     throw new Echec(`Je ne connais pas ${prenom}.`);
   }
 
-  lire(texte: string) {
-    // « Ajoute des vacances », « supprime mes congés » : pas un prénom.
-    const deVacances = /(?:^|[^a-z])(?:vacances|conges?)(?![a-z])/.test(aplatir(texte)) && !/enfant/i.test(texte);
+  /** Remet au propre les périodes, et note ce qui vaut pour toute la phrase. */
+  private preparer(texte: string): string {
     const { aujourdhui } = this.contexte;
     const entier = moisEntiers(texte, aujourdhui, this.planning.enfants);
     this.moisEntier = entier !== texte;
     this.reposCompris = REPOS_COMPRIS.test(texte);
-    texte = entier.replace(new RegExp(REPOS_COMPRIS, 'giu'), ' ').replace(WEEK_END, '$1samedi et dimanche');
-    this.texte = texte;
+    this.texte = entier.replace(new RegExp(REPOS_COMPRIS, 'giu'), ' ').replace(WEEK_END, '$1samedi et dimanche');
+    return this.texte;
+  }
+
+  private repondreAvec(reponses: Reponses) {
+    this.reponses = reponses;
+    this.repere = { ...this.repere, reponses };
+  }
+
+  /** La phrase rattachée à ce qui vient d'être dit. Null si elle se suffit à elle-même. */
+  private enchainer(texte: string): Proposition[] | null {
+    const { fil } = this.contexte;
+    if (!fil?.phrases.length) return null;
+    const miennes = this.reponses;
+    const noms = this.planning.enfants.map((e) => e.prenom);
+    this.repondreAvec(fil.reponses);
+    let avant: Proposition[] = [];
+    try {
+      for (const phrase of fil.phrases) avant = this.relire(mettreAuPropre(phrase, noms).trim(), avant);
+    } catch (e) {
+      if (!(e instanceof Demande || e instanceof Echec)) throw e;
+      avant = [];
+    }
+    this.notes.length = 0;
+    this.repondreAvec(miennes);
+    const souvenir = { mois: this.moisEntier, repos: this.reposCompris };
+    this.preparer(texte);
+    if (!avant.length) return null;
+    this.repondreAvec({ ...fil.reponses, ...miennes });
+    const suite = this.lier(this.texte, avant, souvenir);
+    if (!suite) { this.repondreAvec(miennes); this.notes.length = 0; return null; }
+    if (fil.valide && CORRIGE.test(this.texte)) this.remettre(avant, suite, fil.valide);
+    this.suivi = true;
+    return suite;
+  }
+
+  private relire(brut: string, avant: Proposition[]): Proposition[] {
+    const souvenir = { mois: this.moisEntier, repos: this.reposCompris };
+    const texte = this.preparer(brut);
+    const commande = /vacances|cong/i.test(texte) ? null : lireCommande(texte, this.planning.enfants);
+    if (commande?.type === 'ajouter') {
+      const id = this.planning.enfants.find((e) => sansAccent(e.prenom) === sansAccent(commande.prenom) || memePrenom(e.prenom, commande.prenom))?.id ?? this.creer(commande.prenom);
+      const faits = /\d/.test(commande.reste) ? this.regrouper(this.identifier(decouper(commande.reste, this.planning.enfants), id), id) : [];
+      return faits.length ? faits : [{ ...nouvelle(), enfants: [id] }];
+    }
+    if (commande) return [];
+    return (avant.length ? this.lier(texte, avant, souvenir) : null) ?? this.regrouper(this.identifier(decouper(texte, this.planning.enfants)));
+  }
+
+  /** Complète la phrase avec ce que la précédente disait déjà : l'enfant, les jours ou les heures. */
+  private lier(texte: string, avant: Proposition[], souvenir: { mois: boolean; repos: boolean }): Proposition[] | null {
+    const der = avant.at(-1) as Proposition;
+    const corrige = CORRIGE.test(texte);
+    const pareil = PAREIL.test(texte);
+    const lie = corrige || pareil || LIEN.test(texte);
+    const enAttente = !this.contexte.fil?.valide;
+    let dit = texte.replace(new RegExp(PAREIL, 'giu'), ' ');
+    if (corrige) dit = dit.replace(PAS_CA, '$1 ').replace(CORRIGE, ' ');
+    const jetons = decouper(dit, this.planning.enfants);
+    if (!jetons.some((j) => j.t !== 'mot' && j.t !== 'separateur')) return null;
+    const faits = this.regrouper(this.identifier(jetons, lie ? der.enfants[0] : undefined));
+    const x = faits[0];
+    if (!x) return null;
+    const dits = { sujet: aUnSujet(x), quand: aUnQuand(x), fait: aUnFait(x) };
+    if (dits.sujet && dits.quand && dits.fait) return null;
+    // « Emma part à 16h », sans mot qui la relie : une nouvelle demande, à laquelle il manque le jour.
+    if (dits.sujet && !lie && !enAttente) return null;
+
+    if (dits.sujet && !dits.quand && !dits.fait && faits.length === 1 && !x.moments.length && !x.sauf.dates.length) {
+      this.garderPeriode(souvenir);
+      return avant.filter((a) => String(a.enfants) === String(der.enfants)).map((a) => ({ ...a, enfants: x.enfants, tous: x.tous, nounou: x.nounou }));
+    }
+    if (!dits.sujet) { x.enfants = der.enfants; x.tous = der.tous; x.nounou = der.nounou; }
+    if (!dits.quand && !this.contexte.jourOuvert) { copierQuand(der, x); this.garderPeriode(souvenir); }
+    if (!dits.fait) {
+      if (!lie && !enAttente && dits.quand && !der.enfants.length) return null;
+      x.plages = der.plages; x.heures = der.heures.map((h) => ({ ...h })); x.suite = der.suite; x.aussi = der.aussi; x.remplace = der.remplace;
+      x.retrait ||= der.retrait;
+      if (der.decalage) x.decalage = der.decalage;
+      if (der.absence) x.absence = der.absence;
+      if (!x.moments.length) x.moments = der.moments;
+    } else if (!dits.sujet && !dits.quand && !x.aussi) this.ajusterHeure(x, der);
+    for (const y of faits.slice(1)) {
+      if (!aUnSujet(y)) { y.enfants = x.enfants; y.tous = x.tous; y.nounou = x.nounou; }
+      if (!aUnQuand(y)) copierQuand(x, y);
+    }
+    return faits;
+  }
+
+  private garderPeriode({ mois: entier, repos }: { mois: boolean; repos: boolean }) {
+    this.moisEntier ||= entier;
+    this.reposCompris ||= repos;
+  }
+
+  /** « 8h 17h », puis « non, plutôt 9h » : seule l'heure la plus proche change, ou celle du verbe. */
+  private ajusterHeure(x: Proposition, der: Proposition) {
+    const [h] = x.heures;
+    if (!h || x.heures.length > 1 || x.plages.length || der.absence) return;
+    if (!der.plages.length && der.heures.length === 1) { h.sens ??= der.heures[0]?.sens; return; }
+    const dites = der.plages.length
+      ? der.plages.flatMap((p): HeureDite[] => [{ heure: p.debut, sens: 'arrivee' }, { heure: p.fin, sens: 'depart' }])
+      : der.heures.map((d, k): HeureDite => ({ heure: d.heure, sens: d.sens ?? (k % 2 ? 'depart' : 'arrivee') }));
+    if (der.plages.length && der.heures.length || dites.length < 2) return;
+    const nouvelleHeure = h.heure;
+    const ecart = (d: HeureDite) => {
+      if (h.sens && d.sens !== h.sens) return Infinity;
+      if (estPhrase(nouvelleHeure) || estPhrase(d.heure)) return h.sens ? 0 : 10_000;
+      const [a, b] = [nouvelleHeure.minutes, d.heure.minutes];
+      return Math.min(Math.abs(a - b), Math.abs(a + 720 - b));
+    };
+    const cible = dites.reduce((a, b) => (ecart(b) < ecart(a) ? b : a));
+    if (ecart(cible) === Infinity) return;
+    x.heures = dites.map((d) => (d === cible ? { heure: nouvelleHeure, sens: d.sens } : d));
+  }
+
+  /** « Non, mardi » après Valider : ce qui avait été changé par erreur redevient comme avant. */
+  private remettre(avant: Proposition[], suite: Proposition[], planningAvant: Planning) {
+    const essai = new Lecture({ ...this.contexte, planning: planningAvant, fil: undefined }, this.reponses);
+    try {
+      essai.moisEntier = this.moisEntier;
+      essai.reposCompris = this.reposCompris;
+      for (const [i, p] of avant.map((a) => ({ ...a })).entries()) essai.appliquer(p, i);
+    } catch (e) {
+      if (e instanceof Demande || e instanceof Echec) return;
+      throw e;
+    }
+    if (!suite.length) return;
+    for (const a of essai.actions) {
+      if (a.type === 'changerJours') {
+        for (const date of a.dates) this.faire({ type: 'changerJours', enfantId: a.enfantId, dates: [date], plages: plagesDu(planningAvant, a.enfantId, date) });
+      } else if (a.type === 'changerHabitude') {
+        for (const jour of a.jours) {
+          const plages = habituel(planningAvant, a.enfantId, prochainJour(jour, a.depuis));
+          this.faire({ type: 'changerHabitude', enfantId: a.enfantId, jours: [jour], depuis: a.depuis, plages });
+        }
+      } else if (a.type === 'changerVacances') {
+        this.faire({ type: 'changerVacances', dates: a.dates, enVacances: !a.enVacances });
+      }
+    }
+  }
+
+  lire(texte: string) {
+    // « Ajoute des vacances », « supprime mes congés » : pas un prénom.
+    const deVacances = /(?:^|[^a-z])(?:vacances|conges?)(?![a-z])/.test(aplatir(texte)) && !/enfant/i.test(texte);
+    const brut = texte;
+    texte = this.preparer(texte);
     const commande = deVacances ? null : lireCommande(texte, this.planning.enfants);
     let reste = texte;
     let sujet: string | undefined;
@@ -194,7 +347,7 @@ class Lecture {
         }
       }
     }
-    const propositions = this.regrouper(this.identifier(decouper(reste, this.planning.enfants), sujet), sujet);
+    const propositions = (commande ? null : this.enchainer(brut)) ?? this.regrouper(this.identifier(decouper(reste, this.planning.enfants), sujet), sujet);
     if (!propositions.length) {
       if (this.actions.length) return;
       throw new Echec('Je n’ai pas compris.');
@@ -353,7 +506,7 @@ class Lecture {
     liste.push(p);
     for (const x of liste) this.garderUneSeule(x);
 
-    const faits = liste.filter((x) => aUnSujet(x) || aUnQuand(x) || aUnFait(x) || x.verbe);
+    const faits = liste.filter((x) => aUnSujet(x) || aUnQuand(x) || aUnFait(x) || x.verbe || x.sauf.dates.length || x.sauf.enfants.length);
     if (retrait) {
       for (const x of faits) {
         x.retrait = true;
@@ -1027,7 +1180,7 @@ export function comprendre(entendu: string, contexte: Contexte, reponses: Repons
   try {
     lecture.lire(texte);
     if (lecture.saisie) return lecture.saisie;
-    return { type: 'actions', actions: lecture.actions, notes: lecture.notes };
+    return { type: 'actions', actions: lecture.actions, notes: lecture.notes, ...(lecture.suivi && { suite: true }) };
   } catch (e) {
     if (e instanceof Demande) return { type: 'question', question: e.question };
     if (e instanceof Echec) return { type: 'incompris', message: e.message };

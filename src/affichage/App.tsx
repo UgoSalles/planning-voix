@@ -134,6 +134,7 @@ export function App({ initial }: { initial: Etat | null }) {
   const valider = async () => {
     const { phase } = dialogue;
     if (phase.nom !== 'recap') return;
+    dialogue.retenir(planning);
     dialogue.fermer();
     if (phase.actions.some((a) => a.type === 'annuler')) { annuler(); return; }
     const resume = phase.lignes.map(ligneEnClair).join(' ; ');

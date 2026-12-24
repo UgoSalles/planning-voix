@@ -4,7 +4,7 @@ Lire SPEC.md avant chaque modification, et le tenir à jour. Si une demande cont
 
 ## Quatre parties, remplaçables séparément
 - `src/ecoute` : voix vers texte. Contrat dans `types.ts`, moteur dans `moteurLocal.ts` et `public/moteur/`.
-- `src/comprehension` : texte vers actions. Fonction pure `comprendre(texte, contexte, reponses)`. `texte.ts` met au propre, `jetons.ts` découpe, `prononciation.ts` reconnaît un même prénom écrit autrement, `calendrier.ts` place les dates, `commandes.ts` gère la liste des enfants, `comprendre.ts` interprète.
+- `src/comprehension` : texte vers actions. Fonction pure `comprendre(texte, contexte, reponses)`. `texte.ts` met au propre, `jetons.ts` découpe, `prononciation.ts` reconnaît un même prénom écrit autrement, `calendrier.ts` place les dates, `commandes.ts` gère la liste des enfants, `comprendre.ts` interprète ; il rattache aussi une phrase incomplète à la précédente (`Fil`, testé dans `conversation.test.ts`).
 - `src/planning` : données, dates, récapitulatif, stockage. Ne dépend d'aucune autre partie.
 - `src/affichage` : React. `useDialogue.ts` relie l'écoute, la compréhension et la validation.
 
@@ -19,6 +19,8 @@ Lire SPEC.md avant chaque modification, et le tenir à jour. Si une demande cont
 
 ## Vérifier
 `npm test`, `npm run typecheck`, `npm run build`. Contrôler l'écran en 390 × 844, zones sûres comprises (47 px en haut, 34 px en bas), en thème clair et sombre.
+
+Score mesuré le 24/12/2026, à voix haute : 20 phrases jamais vues, dites par 5 voix de synthèse avec du bruit : 85 sur 100 comprises du premier coup (65 avant). Le reste vient surtout du prénom mal entendu.
 
 Score mesuré le 23/12/2026 : 62 phrases écrites avant tout essai, 56 comprises du premier coup (90 %). Elles servent maintenant de tests ; pour mesurer à nouveau, en écrire de nouvelles.
 
