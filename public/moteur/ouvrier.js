@@ -8,12 +8,14 @@ const FICHIERS = { // tailles en octets, pour la progression
   'encoder.onnx': 70092800, 'sherpa-onnx-wasm-main-asr.wasm': 12000000, 'decoder.onnx': 620000,
   'joiner.onnx': 340000, 'tokens.txt': 5400,
 };
-const SILENCE_FIN = 1.4; // secondes de silence après la phrase
+const SILENCE_FIN = 2.2; // secondes de silence après la parole : on a le droit de respirer et de réfléchir
+const SILENCE_EN_SUSPENS = 4.5; // la parole s'arrête sur « et », « euh », « donc »… : la suite arrive
+const EN_SUSPENS = /(?:^|[ ,'’])(?:et(?: \p{L}{1,4}| heures)?|euh|heu|hum|donc|alors|mais|ou|où|puis|ensuite|sinon|enfin|bon|ben|bah|que|qu|qui|quand|parce|pour|avec|chez|à|a|au|de|du|des|d|le|la|les|l|il|elle|on|je|c'est|est|entre|vers|jusqu|jusqu'à)[ .,…]*$/iu;
 const RIEN_ENTENDU = 7; // secondes sans aucune parole
-const DUREE_MAX = 25;
+const DUREE_MAX = 120;
 
 let reconnaisseur = null;
-let ecoute = null; // { id, flux, texte }
+let ecoute = null; // { id, flux, texte, frequence, depuis: secondes sans mot nouveau, duree }
 const journal = []; // derniers messages du moteur, joints à une panne
 const attente = []; // messages reçus avant la fin du chargement : aucune parole n'est perdue
 
@@ -166,6 +168,7 @@ function decoder() {
   const texte = enClair(reconnaisseur.getResult(ecoute.flux).text);
   if (texte !== ecoute.texte) {
     ecoute.texte = texte;
+    ecoute.depuis = 0;
     postMessage({ type: 'texte', id: ecoute.id, texte });
   }
 }
@@ -184,14 +187,18 @@ function terminer(cause) {
 function traiter(m) {
   if (m.type === 'debut') {
     ecoute?.flux.free();
-    ecoute = { id: m.id, flux: reconnaisseur.createStream(), texte: '', frequence: 16000 };
+    ecoute = { id: m.id, flux: reconnaisseur.createStream(), texte: '', frequence: 16000, depuis: 0, duree: 0 };
   } else if (!ecoute || ecoute.id !== m.id) {
     // son ou fin d'une écoute déjà terminée
   } else if (m.type === 'son') {
     ecoute.frequence = m.frequence;
+    const secondes = m.echantillons.length / m.frequence;
+    ecoute.depuis += secondes;
+    ecoute.duree += secondes;
     ecoute.flux.acceptWaveform(m.frequence, m.echantillons);
     decoder();
-    if (reconnaisseur.isEndpoint(ecoute.flux)) terminer('silence');
+    const attendre = EN_SUSPENS.test(ecoute.texte) && ecoute.depuis < SILENCE_EN_SUSPENS && ecoute.duree < DUREE_MAX;
+    if (!attendre && reconnaisseur.isEndpoint(ecoute.flux)) terminer('silence');
   } else if (m.type === 'fin') {
     terminer('appui');
   }

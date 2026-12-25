@@ -55,7 +55,7 @@ describe('contexte', () => {
     const planning = planningVide();
     expect(lire('demain Hugo vient de 8h à 17h', { planning })).toBe('? Je ne connais pas Hugo. Qui est-ce ? [Ajouter Hugo]');
     expect(lire('Ajoute Hugo', { planning })).toBe('+Hugo');
-    expect(lire('', { planning })).toBe('! Je n’ai pas compris.');
+    expect(lire('', { planning })).toBe('! Je n’ai rien entendu pour le planning.');
   });
   test('une maladie est notée comme une simple absence', () => {
     const r = comprendre('Emma est malade vendredi', { planning: PLANNING, aujourdhui: AUJOURDHUI });

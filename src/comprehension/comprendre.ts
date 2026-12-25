@@ -14,6 +14,7 @@ import { prenomCourant } from './prenoms';
 import { memePrenom } from './prononciation';
 import { sansAccent } from './son';
 import { mettreAuPropre } from './texte';
+import { trier } from './tri';
 import type { Choix, Contexte, Question, Reponses, Resultat } from './types';
 
 type HeureDite = { heure: Heure; sens?: Sens | undefined };
@@ -88,7 +89,7 @@ class Lecture {
   /** La phrase complète la précédente. */
   suivi = false;
 
-  constructor(private readonly contexte: Contexte, private reponses: Reponses) {
+  constructor(private readonly contexte: Contexte, private reponses: Reponses, private readonly tri = true) {
     this.planning = contexte.planning;
     this.repere = { aujourdhui: contexte.aujourdhui, reponses, notes: this.notes };
   }
@@ -150,7 +151,9 @@ class Lecture {
   }
 
   /** Remet au propre les périodes, et note ce qui vaut pour toute la phrase. */
-  private preparer(texte: string): string {
+  private preparer(brut: string): string {
+    const texte = semaineDatee(this.tri ? trier(brut, this.planning.enfants.map((e) => e.prenom)) : brut, this.contexte.aujourdhui);
+    if (this.tri && !texte) throw new Echec('Je n’ai rien entendu pour le planning.');
     const { aujourdhui } = this.contexte;
     const entier = moisEntiers(texte, aujourdhui, this.planning.enfants);
     this.moisEntier = entier !== texte;
@@ -272,7 +275,7 @@ class Lecture {
 
   /** « Non, mardi » après Valider : ce qui avait été changé par erreur redevient comme avant. */
   private remettre(avant: Proposition[], suite: Proposition[], planningAvant: Planning) {
-    const essai = new Lecture({ ...this.contexte, planning: planningAvant, fil: undefined }, this.reponses);
+    const essai = new Lecture({ ...this.contexte, planning: planningAvant, fil: undefined }, this.reponses, this.tri);
     try {
       essai.moisEntier = this.moisEntier;
       essai.reposCompris = this.reposCompris;
@@ -363,6 +366,7 @@ class Lecture {
     const unConnu = sujet !== undefined || jetons.some((j) => j.t === 'enfant' || j.t === 'tous' || j.t === 'nounou');
     if (!utiles.some((j) => j.t !== 'mot') && !this.actions.length) throw new Echec('Je n’ai pas compris.');
 
+    const longue = (this.texte.match(/\p{L}{2,}/gu) ?? []).length > 12;
     const ignores: string[] = [];
     const resultat = jetons.flatMap((j, i): Jeton[] => {
       if (j.t !== 'mot') return [j];
@@ -373,14 +377,15 @@ class Lecture {
       const sujetProbable = apres !== undefined && (apres.t === 'verbe' || apres.t === 'absence' || apres.t === 'plage' || apres.t === 'heure' || apres.t === 'place');
       const complement = avant !== undefined && ((avant.t === 'verbe' && avant.sens === undefined) || avant.t === 'place' || avant.t === 'retrait');
       const premier = !unConnu && !jetons.slice(0, i).some((x) => x.t === 'mot');
-      const lettres = j.mot.length > 1 && !/\d/.test(j.mot);
+      // Dans une longue parole, un mot inconnu sans majuscule n'est pas un nouvel enfant.
+      const lettres = j.mot.length > 1 && !/\d/.test(j.mot) && (majuscule || !longue);
       if (lettres && !nomDeFamille && (majuscule && i > 0 || j.proche && (sujetProbable || complement || !unConnu) || !unConnu && (sujetProbable || complement || premier && majuscule))) {
         return [{ t: 'enfant', id: this.designer(j.mot) }];
       }
       if (lettres || /\d/.test(j.mot)) ignores.push(j.mot);
       return [];
     });
-    if (ignores.length) this.notes.push(`Je n’ai pas tenu compte de : ${ignores.map((m) => `« ${m} »`).join(', ')}.`);
+    if (ignores.length && !longue) this.notes.push(`Je n’ai pas tenu compte de : ${ignores.map((m) => `« ${m} »`).join(', ')}.`);
     return resultat;
   }
 
@@ -393,13 +398,16 @@ class Lecture {
     let correction = false;
     let retrait = false;
     let sauf = false;
-    const fermer = () => { liste.push(p); p = nouvelle(); sens = undefined; };
+    /** Les enfants viennent du fait d'avant : un prénom dit ensuite les remplace. */
+    let repris = false;
+    const fermer = () => { repris = false; liste.push(p); p = nouvelle(); sens = undefined; };
     /** Un nouveau « quand » après un fait déjà daté : même enfant, autre fait. */
     const nouveauQuand = () => {
       if (!aUnQuand(p) || !aUnFait(p)) return;
       const { enfants, tous, nounou } = p;
       fermer();
       p.enfants = [...enfants];
+      repris = enfants.length > 0;
       p.tous = tous;
       p.nounou = nounou;
     };
@@ -424,6 +432,8 @@ class Lecture {
             fermer();
             if (deplacee) p.dates.push(deplacee);
           }
+          if (repris && !aUnFait(p) && !p.remplace && !p.aussi) p.enfants = [];
+          repris = false;
           if (p.plages.length && !aUnSujet(p)) p.heuresDabord = true;
           if (!id) p.tous = true;
           else if (!p.enfants.includes(id)) p.enfants.push(id);
@@ -1120,6 +1130,19 @@ class Lecture {
 const REPOS_COMPRIS = /(?:,? ?(?:et |y compris |avec |même )?(?:les |le )?(?:week[- ]?ends?|samedis? et(?: les)? dimanches?|jours fériés)(?: et (?:les )?(?:week[- ]?ends?|jours fériés))? (?:aussi|compris|inclus)|y compris (?:les |le )?(?:week[- ]?ends?|jours fériés)|(?:7|sept) jours sur (?:7|sept))/iu;
 const WEEK_END = /(?<!\p{L})((?:tous )?)(?:les |le |ce )?week[- ]?ends?(?: prochain| qui vient)?(?!\p{L})/giu;
 
+/** « la semaine du 18 janvier » : du lundi au vendredi de cette semaine-là. */
+function semaineDatee(texte: string, aujourdhui: DateISO): string {
+  const motif = new RegExp(`(?:toute )?(?:la )?semaine du (?:lundi )?(\\d{1,2})(?![\\dh])(?: (${MOIS.join('|')}))?(?! ?(?:au|à|jusqu))`, 'giu');
+  return texte.replace(motif, (tout, jour: string, nom?: string) => {
+    const m = nom ? MOIS.findIndex((x) => x === nom.toLowerCase()) + 1 : mois(aujourdhui) + (Number(jour) < jourDuMois(aujourdhui) - 6 ? 1 : 0);
+    const an = annee(aujourdhui) + (m > 12 || m < mois(aujourdhui) ? 1 : 0);
+    const dit = creerDate(an, ((m - 1) % 12) + 1, Number(jour));
+    if (!dit) return tout;
+    const enClair = (d: DateISO) => `${jourDuMois(d)} ${MOIS[mois(d) - 1]}`;
+    return `du ${enClair(lundiDe(dit))} au ${enClair(ajouterJours(lundiDe(dit), 4))}`;
+  });
+}
+
 /** « tout le mois de janvier », « jusqu'à fin mars » : les vraies dates de début et de fin. */
 function moisEntiers(texte: string, aujourdhui: DateISO, enfants: Enfant[]): string {
   const nom = `(${MOIS.join('|')})(?!\\p{L})`;
@@ -1176,7 +1199,15 @@ function lireJours(texte: string): number[] {
 
 export function comprendre(entendu: string, contexte: Contexte, reponses: Reponses = {}): Resultat {
   const texte = mettreAuPropre(entendu, contexte.planning.enfants.map((e) => e.prenom)).trim();
-  const lecture = new Lecture(contexte, reponses);
+  // D'abord sans le hors sujet. Si rien n'en sort, la parole entière : elle ne compte que si tout est clair.
+  const triee = lireUneFois(texte, contexte, reponses, true);
+  if (triee.type !== 'incompris') return triee;
+  const entiere = lireUneFois(texte, contexte, reponses, false);
+  return entiere.type === 'incompris' || entiere.type === 'question' ? triee : entiere;
+}
+
+function lireUneFois(texte: string, contexte: Contexte, reponses: Reponses, tri: boolean): Resultat {
+  const lecture = new Lecture(contexte, reponses, tri);
   try {
     lecture.lire(texte);
     if (lecture.saisie) return lecture.saisie;

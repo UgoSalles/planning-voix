@@ -88,7 +88,7 @@ export const PHRASES: [string, string][] = [
   ['Emma vient demain', '? De quelle heure à quelle heure pour Emma jeudi 7 janvier ? [9h–16h30]'],
   ['Emma ne vient pas', '? Quel jour ? [Aujourd’hui / Demain]'],
   ['demain Emma arrive à 9h', '? Emma arrive à 9h. Jusqu’à quelle heure ? [16h30 / 17h / 17h30]'],
-  ['il fait beau dehors', '! Je n’ai pas compris.'],
+  ['il fait beau dehors', '! Je n’ai rien entendu pour le planning.'],
   ['blabla', '! Je n’ai pas compris.'],
 ];
 

@@ -23,7 +23,7 @@ Planning de garde d'une assistante maternelle, sur son iPhone, modifié à la vo
 Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris foncé, pas noir pur. Gardé sur le téléphone, appliqué avant le premier affichage pour ne pas éblouir.
 
 ## Voix
-- Un appui commence, un silence de 1,4 s ou un second appui termine. États : prêt (bleu), écoute (rouge), analyse (gris), erreur (cerclé de rouge), avec le texte dans le panneau. Un anneau jaune montre la préparation du moteur.
+- Un appui commence, un silence de 2,2 s ou un second appui termine. Si la parole s'arrête en suspens (« et », « euh », « donc »), l'appli attend 4,5 s. Jusqu'à 2 minutes d'affilée ; pendant une longue parole, l'écran montre la fin de ce qui est dit. États : prêt (bleu), écoute (rouge), analyse (gris), erreur (cerclé de rouge), avec le texte dans le panneau. Un anneau jaune montre la préparation du moteur.
 - **Faire seulement ce qui est demandé.** « Ajoute un enfant, Léo » : l'appli montre le prénom à valider, et rien d'autre (ni question, ni horaire).
 - « C'est mal écrit », « Léo avec un Y », « corrige le prénom de Léo » : le champ s'ouvre pour écrire le prénom. Aucune orthographe n'est devinée.
 - Le planning n'est jamais changé sans récapitulatif et **Valider**. Une fois validé, **aucun message** : le planning a changé, ça se voit. Pour revenir en arrière : « annule la dernière modification », ou « ⋯ » > Annuler cette modification (20 dernières).
@@ -56,6 +56,8 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 - « Tous les lundis de janvier », « tous les jours jusqu'au 15 mars » : seulement pendant cette période, l'horaire habituel ne change pas.
 - Sur les autres périodes, un changement d'heures ne touche que les jours où l'enfant vient d'habitude.
 - **Parler sans ordre imposé** : le prénom, le jour et les heures viennent dans n'importe quel ordre. Quatre heures à la suite (« 8h45, 9h45, 16h45, 17h45 ») font deux passages. Une troisième heure seule ouvre un second passage, et l'appli demande sa fin.
+- **Parole libre** (demande d'ugo du 25/12/2026) : aucune phrase type. La parole est découpée en idées, même sans ponctuation. Ce qui ne parle pas de la garde est laissé de côté sans le dire : météo, courses, rendez-vous, travail des parents, proches de la nounou, choses déjà passées. L'heure d'un rendez-vous n'est jamais prise pour une arrivée. L'enfant et le jour nommés dans une idée écartée sont repris s'ils manquent à la suite (« lundi la maman de Léo a rendez-vous, donc il arrive à 9h30 »). Rien sur la garde : « Je n'ai rien entendu pour le planning. », sans question (`tri.ts`).
+- « Sa mère le garde », « il reste chez lui » : absent. « La semaine du 18 janvier » : du lundi au vendredi de cette semaine-là. « Je ferme du… au… » : vacances de la nounou.
 - « Sauf le mercredi », « sauf Emma ». « Rajoute » et « aussi » ajoutent un passage sans effacer l'autre.
 - **Conversation** : une phrase incomplète complète la dernière demande, encore affichée ou validée depuis moins de 5 minutes. « Non, plutôt 9h » change l'heure la plus proche ; « non, mardi » ou « non, c'est Emma » change le jour ou l'enfant (après Valider, l'ancien jour redevient comme avant) ; « et pareil pour Emma », « et mardi aussi », « et Emma de 9h à 16h » reprennent ce qui manque. Une demande qui nomme un enfant sans jour, sans « et » ni « non », pose la question du jour. Tout passe par le récapitulatif. « Annule » pendant un récapitulatif l'oublie. « Répéter » revient à la demande d'avant.
 - **Retirer** : enlève, supprime, retire, annule, efface, vire, dégage, barre… à toutes les formes (« tu peux l'enlever »). Avec un jour : ce jour est retiré. Un prénom seul : l'enfant est supprimé, après confirmation. « Supprime tous les horaires de Léo » : ses jours habituels. « Supprime tout demain » : tous les enfants ce jour-là. « Annule », « enlève ça » : la dernière modification.
@@ -64,7 +66,7 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 - Prénom qui sonne comme celui d'**un seul** enfant enregistré, même écrit autrement (« Mathis » et « Matisse ») : c'est lui, sans question, avec son orthographe, dans toutes les commandes (`prononciation.ts`). Question seulement si plusieurs enfants ressemblent autant au mot entendu, si le mot entendu est un autre prénom courant (« Théo » pour Léo, « Louise » pour Louis) ou s'il ne ressemble à personne.
 - À l'ajout, un mot mal entendu est rapproché d'une liste de 700 prénoms courants (`prenoms.ts`) : « siméonne » donne Siméon.
 - Prénom inconnu : question. Un enfant n'est créé que sur un ordre clair (« ajoute… ») ou une réponse à cette question.
-- Mots non utilisés : montrés dans le récapitulatif.
+- Mots non utilisés : montrés dans le récapitulatif, sauf dans une longue parole (plus de 12 mots), où un mot inconnu sans majuscule n'est jamais pris pour un nouvel enfant.
 - Non géré, et dit clairement : une semaine sur deux, les questions (« qui vient demain ? »).
 
 ## Données et vie privée
@@ -89,6 +91,7 @@ Auto (suit l'iPhone), Clair ou Sombre, dans le menu « ⋯ ». Sombre = gris fon
 | 24/12/2026 | Pas de modèle d'IA sur le téléphone | Essayés sur 46 phrases : Qwen3 0.6B en comprend 29, Gemma 3 1B 9, Gemma 3 270M 3 ; 3 à 6 secondes par phrase et 400 à 800 Mo. Les règles les comprennent toutes, sans attendre |
 | 24/12/2026 | Vocabulaire du planning favorisé dans le moteur vocal (ordres, jours, « demain », « heures ») | « Enlève Léo demain » était entendu « enlève les hauts de mains » |
 | 24/12/2026 | Périodes sans week-ends ni jours fériés, vacances comprises | Demande d'ugo ; remplace « week-ends compris » |
+| 25/12/2026 | Parole libre : tri des idées avant la compréhension, écoute jusqu'à 2 minutes, silence de 2,2 s | Demande d'ugo : « peu importe ce qu'on dit, il assimile ». Environ 7 longues paroles sur 10 comprises du premier coup |
 
 ## Hors périmètre (à proposer, jamais à ajouter sans accord)
 Salaire, contrat, partage avec les parents, notifications.
