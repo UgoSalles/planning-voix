@@ -35,6 +35,9 @@ function Secours({ ecrire }: { ecrire: (texte: string) => void }) {
   );
 }
 
+/** Une longue parole : seulement ce qui vient d'être dit, pour que l'écran suive. */
+const fin = (texte: string) => (texte.length <= 170 ? texte : `… ${texte.slice(-150).replace(/^\S*\s/, '')}`);
+
 export function Panneau({ phase, prenoms, preparation, modele, choisir, valider, repeter, corrigerPrenom, ecrirePrenom, fermer, ecrire }: Props) {
   const [saisie, setSaisie] = useState(false);
   if (phase.nom === 'repos') return null;
@@ -72,7 +75,7 @@ export function Panneau({ phase, prenoms, preparation, modele, choisir, valider,
           {question && <p className="panneau-question">{question.texte}</p>}
           {modele && !question && phase.nom === 'ecoute' && <p className="rappel">Dis : « {modele} »</p>}
           <p className={`entendu${phase.texte ? '' : ' entendu-vide'}`}>
-            {phase.texte ? propre(phase.texte) : phase.nom === 'analyse' ? 'Un instant…' : phase.capte ? 'Parle, je t’écoute.' : 'J’ouvre le micro…'}
+            {phase.texte ? propre(fin(phase.texte)) : phase.nom === 'analyse' ? 'Un instant…' : phase.capte ? 'Parle, je t’écoute.' : 'J’ouvre le micro…'}
           </p>
         </>
       )}

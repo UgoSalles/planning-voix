@@ -172,6 +172,11 @@ function corrigerEcoute(texte: string, prenoms: string[]): string {
       const p = prenoms.find((x) => sansAccent(x) === sansAccent(m) || (/tai/i.test(tout) && son(`é${m}`) === son(x)));
       return p ? `c’est ${p}` : tout;
     })
+    // « Emma appelé pour… » : on m'a appelée
+    .replace(/(?<!\p{L})emma (?=(?:r?appel|demand|donn|envoy|téléphon)é(?:e|s|es)?(?!\p{L})|(?:dit|écrit|répondu|prévenue?)(?!\p{L}))/giu, 'on m’a ')
+    // « m'a dit ma fille accouche » : mardi ; « vient bas » : vient pas
+    .replace(/^m[’']a dit (?!que?(?!\p{L})|qu[’'])/iu, 'Mardi ')
+    .replace(/(?<!\p{L})(vien(?:t|s|nent|dra|dront)|sera|garde|prends) bas(?!\p{L})/giu, '$1 pas')
     // « Emmain, Léo part » quand Emma est enregistrée, « Des mains, Tom part » : demain
     .replace(/^(?:emmain|(?:des|deux|de) mains?)(?!\p{L})/iu, 'Demain')
     .replace(/(?<!\p{L})(?:(?:des|deux|de|tes|ses) mains?|demains|mains)(?!\p{L})/giu, 'demain')

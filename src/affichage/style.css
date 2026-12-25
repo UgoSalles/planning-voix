@@ -167,7 +167,7 @@ main { flex: 1; min-height: 0; touch-action: pan-y; overflow: hidden; }
 .entendu { font-size: 26px; font-weight: 700; line-height: 1.25; min-height: 65px; padding-right: 36px; }
 .entendu-vide { color: var(--encre-douce); font-weight: 600; }
 .panneau-question { font-size: 22px; font-weight: 700; line-height: 1.25; padding-right: 36px; }
-.rappel { color: var(--encre-douce); padding-right: 36px; }
+.rappel { color: var(--encre-douce); padding-right: 36px; max-height: 5.8em; overflow-y: auto; }
 .aide { font-size: 16px; color: var(--encre-douce); }
 .alerte { background: var(--alerte); border-radius: 10px; padding: 8px 12px; font-weight: 600; }
 .choix { display: flex; flex-direction: column; gap: 10px; }

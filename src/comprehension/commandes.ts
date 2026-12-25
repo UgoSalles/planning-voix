@@ -175,6 +175,8 @@ export function lireCommande(entendu: string, enfants: Enfant[]): Commande | nul
     if (epele) return { type: 'ajouter', prenom: epeler(reste.slice(aplatir(reste).indexOf(epele))) ?? enPrenom(prenom), reste: '' };
     if (MAL_ECRIT.some((r) => r.test(plat))) return { type: 'ajouter', prenom: enPrenom(prenom), reste: '', aEcrire: true };
     const autres = nommes(reste);
+    // « le petit Tom, sa mère le garde vendredi » : il est déjà là, la phrase parle de sa garde.
+    if (reste.trim() && !autres && !/ajout|enregistr|cree|inscri|nouve/.test(plat) && connu(prenom)) return null;
     if (ajoutSeul && !autres) return prenomCourant(prenom) ? { type: 'ajouter', prenom: prenomCourant(prenom) ?? prenom, reste: '' } : { type: 'ajouterSansPrenom' };
     return { type: 'ajouter', prenom: enPrenom(prenom), reste: autres ? '' : reste, ...(autres?.length && { autres }) };
   }

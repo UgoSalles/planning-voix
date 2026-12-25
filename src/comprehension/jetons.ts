@@ -132,11 +132,11 @@ function lireDate(plat: string, i: number, nu = false): { ref: RefDate; fin: num
 type Regle = [RegExp, (m: RegExpExecArray) => Jeton | Jeton[] | null];
 const regle = (source: string, action: Regle[1]): Regle => [colle(`(?:${source})${FIN}`), action];
 
-const VENIR = "vient|viennent|viendra|viendront|venait|venir|arrive|arrivent|arrivera|arriveront|arriver|depose|deposent|deposera|amene|amenent|amenera|commence|commencera|debarque|est la|sera la|seront la|sont la|est present|est presente|sera present|sera presente";
-const PARTIR = "part|partent|partira|partiront|partir|repart|repartent|repartira|repartiront|finit|finira|termine|terminera|s'en va|s'en ira|quitte|quittera|sort|(?:vient|viennent|viendra|viendront|vienne|passe|passent|passera) (?:le |la |les )?(?:chercher|recuperer|reprendre|prendre)|recuperee?|recuperees?|recupere|chercher|reste jusqu'a|restera jusqu'a";
+const VENIR = "vient|viennent|viendra|viendront|viendrait|viendraient|venait|venir|arrive|arrivent|arrivera|arriveront|arriver|depose|deposent|deposera|amene|amenent|amenera|commence|commencera|debarque|est la|sera la|seront la|sont la|est present|est presente|sera present|sera presente";
+const PARTIR = "part|parte|finisse|finissent|s'en aille|soit partie?|soient partis|soient parties|partent|partira|partiront|partir|repart|repartent|repartira|repartiront|finit|finira|termine|terminera|s'en va|s'en ira|quitte|quittera|sort|(?:vient|viennent|viendra|viendront|vienne|passe|passent|passera) (?:le |la |les )?(?:chercher|recuperer|reprendre|prendre)|recuperee?|recuperees?|recupere|chercher|reste jusqu'a|restera jusqu'a";
 /** « la maman de Léo », juste avant le verbe. */
-const PARENT = /(?:parents|maman|mere|papa|pere|mamie|papi|grand-mere|grand-pere)(?: d(?:e |')[a-z-]+)? $/;
-const PAS = "(?:ne |n')?(?:sera|seront|est|sont|viendra|viendront|viendrait|vient|viennent|garde|garderai|prends|prendrai|ai|aurai|aurais|a|aura|y a|y aura|reste) (pas|plus|ni)(?! tot| tard| de| longtemps)(?: la| present| presente| presents)?|(?:ne |n')?(?:va|vont|pourra|pourront|peut|peuvent|doit) (pas|plus|ni) (?:venir|etre la)";
+const PARENT = /(?:parents|maman|mere|papa|pere|mamie|papi|grand-mere|grand-pere)(?: d(?:e |')[a-z-]+)? (?:(?:qu')?(?:elle|il|ils|de|prefere|preferent|voudrait|voudraient|veut|veulent|va|vont|doit|peut) )*$/;
+const PAS = "(?:ne |n')?(?:sera|seront|est|sont|viendra|viendront|viendrait|vient|viennent|garde|garderai|prends|prendrai|ai|aurai|aurais|a|aura|y a|y aura|reste) (pas|plus|ni)(?! tot| tard| de| longtemps| qu[e'])(?: la| present| presente| presents)?|(?:ne |n')?(?:va|vont|pourra|pourront|peut|peuvent|doit) (pas|plus|ni) (?:venir|etre la)";
 const DUREE = "(?:(\\d+) ?(?:minutes?|min)|(\\d+)h(\\d{2})?|(?:une? |1 )?(demi[- ]heure)|(?:une? |1 )?(quart d'heure))";
 const minutesDe = (m: RegExpExecArray, i: number) =>
   m[i] ? Number(m[i]) : m[i + 1] ? Number(m[i + 1]) * 60 + Number(m[i + 2] ?? 0) : m[i + 3] ? 30 : m[i + 4] ? 15 : null;
@@ -170,6 +170,8 @@ const REGLES: Regle[] = [
     t: 'habitude',
     jours: [...(` ${m[2] ?? m[0]}`).matchAll(new RegExp(JOUR, 'g'))].map((j) => numeroJour(j[1] as string)),
   })),
+  regle('(?:pareil|la meme chose|meme chose) que d\'habitude', () => ({ t: 'verbe' })),
+  regle('que d\'habitude', () => []),
   regle('toutes les semaines|chaque semaine|toute l\'annee|habituellement|d\'habitude', () => ({ t: 'habitude', jours: null })),
   regle("desormais|dorenavant|a l'avenir|a partir de maintenant|a partir d'aujourd'hui|des maintenant", () => ({ t: 'depuis' })),
 
@@ -193,6 +195,7 @@ const REGLES: Regle[] = [
   regle(`(?:en retard|en avance) d[e'] ?${DUREE}`, (m) => ({
     t: 'decalage', minutes: minutesDe(m, 1), signe: m[0].startsWith('en retard') ? 1 : -1, sens: 'arrivee',
   })),
+  regle('au plus (?:tard|tot)', () => []),
   regle('plus tard|en retard', () => ({ t: 'decalage', minutes: null, signe: 1 })),
   regle('plus tot|en avance', () => ({ t: 'decalage', minutes: null, signe: -1 })),
   regle(`(?:a |vers |pour )?${H}`, (m) => ({ t: 'heure', heure: heureDe(m[1], m[2], m[3]) })),
@@ -210,34 +213,40 @@ const REGLES: Regle[] = [
   regle(`${JE}(?:suis|serai|sera|est|sommes|serons|pars|partirai|part|vais (?:etre |partir )?|irai|prends|prendrai|prend|pose|poserai|mets|ai|aurai) (?:en |un |des |mes |de )?${CONGES}|(?:mes|nos) ${CONGES}`,
     () => [{ t: 'nounou' }, { t: 'absence', motif: 'vacances' }]),
   regle(`(?:(?:ne |n')?(?:est|sera|sont|seront) (?:pas|plus) en|pas de|plus de) ${CONGES}`, () => [{ t: 'retrait' }, { t: 'absence', motif: 'vacances' }]),
+  regle('(?:(?:je|on) )?(?:(?:vais|va) )?(?:prends|prendre|prendrai|pose|poser|poserai) (?:ma|mes|une|\\d+) (?:semaines?|journee)(?: de (?:vacances|conges?|repos))?', () => [{ t: 'nounou' }, { t: 'absence', motif: 'vacances' }]),
+  regle('(?:je|on) (?:ferme|fermerai|fermera)', () => [{ t: 'nounou' }, { t: 'absence', motif: 'vacances' }]),
   regle('(?:la |ma |ta )?nounous?|nounours', () => ({ t: 'nounou' })),
-  regle('tous les enfants|tout le monde|les enfants', () => ({ t: 'tous' })),
+  regle('(?:tous )?les (?:enfants|petits|petites|loulous|bouts de chou)|tout le monde', () => ({ t: 'tous' })),
 
   // Absence
   regle("(?:(?:il )?n?'?y a |il a |c'est )?(?:pas|plus) (?:d'|l')?ecole|pas classe", () => []),
+  regle(`c'est (?:fini|termine)(?= (?:le |les |tous les )(?:${JOUR}))`, () => ({ t: 'absence', definitif: true })),
+  // « sa mère le garde » : il ne vient pas.
+  regle("(?:(?:va|vont|prefere|preferent|veut|veulent) )?(?:le |la |les )gard(?:e|ent|era|eront|er)(?! (?:jusqu|le matin))", (m) => (PARENT.test(m.input.slice(0, m.index)) ? { t: 'absence' } : null)),
   regle(PAS, (m) => ({ t: 'absence', ...((m[1] ?? m[2]) === 'plus' && { definitif: true }) })),
   regle('(?:pendant|durant) (?:les|ses|leurs) (?:petites |grandes )?vacances', impossible('Donne-moi les dates des vacances, par exemple : « du 8 au 19 février ».')),
   // « une semaine de vacances » : la durée est lue dans comprendre.ts.
   regle('(?:pendant |durant |pour )?(?:une|\\d+) (?:semaines?|jours?)(?: d[e\'])?', (m) => (/vacances|conges?/.test(m.input) ? [] : null)),
   regle(`(?:les |ses |des )?${CONGES}|(?:est |sera |sont |seront |part |partent )?en ${CONGES}`, () => ({ t: 'absence', motif: 'vacances' })),
-  regle("(?:est |sera |sont |seront )?(?:absent|absente|absents|absentes|malade|malades|pas la)|pas de garde|non plus|pas", () => ({ t: 'absence' })),
+  regle("(?:est |sera |sont |seront )?(?:absent|absente|absents|absentes|malade|malades|pas la)|pas de garde|non plus|pas|(?:reste|restera|restent|sera|est) (?:chez (?:elle|lui|eux|(?:sa|son|ses|leurs) [a-z]+)|a la maison)", () => ({ t: 'absence' })),
   // « supprime tout demain », « vide la journée de vendredi » : tous les enfants.
   regle(`(?:me |m')?(?:${OTER} (?:tout(?! le monde|e)|(?:toute )?(?:la|ma) journee(?: d[eu'])?)|vider? (?:tout(?! le monde|e)|(?:toute )?(?:la |ma )?journee(?: d[eu'])?|(?:le|mon) planning(?: d[eu'])?))`,
     (m) => (NOMMES.test(m.input) ? { t: 'retrait' } : [{ t: 'tous' }, { t: 'retrait' }])),
   regle(`(?:me |m'|l'|le |la |les )?${OTER}`, () => ({ t: 'retrait' })),
 
   // Arrivée, départ, présence
-  regle('revient|reviennent|reviendra|reviendront', () => [{ t: 'aussi' }, { t: 'verbe', sens: 'arrivee' }]),
+  regle('revient|reviennent|reviendra|reviendront', (m) => [...(/part|cherch|recuper|midi|\dh/.test(m.input.slice(0, m.index)) ? [{ t: 'aussi' } as const] : []), { t: 'verbe', sens: 'arrivee' }]),
   // « je récupère Tom à l'école à 16h30 » : il arrive. « ses parents viennent à 18h » : il part.
   regle('(?:je|on) (?:le |la |les |l\')?(?:(?:vais|va|passe|irai|dois|doit) (?:le |la |les |l\')?(?:chercher|recuperer|prendre)|recupere|recupererai)', () => ({ t: 'verbe', sens: 'arrivee' })),
   regle('(?:ses parents|(?:sa|son|la|le|une?) (?:maman|mere|papa|pere|mamie|papi|nounou|grand-mere|grand-pere)|maman|papa|mamie|papi) (?:vient|viennent|viendra|viendront|arrive|arrivent|arrivera|passe|passera|sera la|est la)(?= (?:a |vers )?(?:1[2-9]|2\\d)h)', () => ({ t: 'verbe', sens: 'depart' })),
+  regle('(?:je|on) (?:le |la |les )?(?:rends|rend|rendrai|rendra)', () => ({ t: 'verbe', sens: 'depart' })),
   regle(PARTIR, () => ({ t: 'verbe', sens: 'depart' })),
   regle("(?:l'|son |leur |d')?arrivee|a l'arrivee", () => ({ t: 'verbe', sens: 'arrivee' })),
   regle('(?:le |son |leur |au )?depart', () => ({ t: 'verbe', sens: 'depart' })),
   // « les parents de Léo viennent à 18h » : pour le reprendre.
   regle(VENIR, (m) => ({
     t: 'verbe',
-    sens: PARENT.test(m.input.slice(0, m.index)) && /^ (?:a |vers )?(?:1[2-9]|2\d)h/.test(m.input.slice(m.index + m[0].length)) ? 'depart' : 'arrivee',
+    sens: PARENT.test(m.input.slice(0, m.index)) && /^ (?:plus (?:tot|tard),? )?(?:a |vers )?(?:1[2-9]|2\d)h/.test(m.input.slice(m.index + m[0].length)) ? 'depart' : 'arrivee',
   })),
   regle("comme d'habitude|normalement|je garde|je garderai|je prends|je prendrai|j'ai|j'aurai|garde|reste|restera|restent|ajoute|ajouter|a une garde|c'est", () => ({ t: 'verbe' })),
   regle('rajoute|rajouter|rajoutes', () => [{ t: 'verbe' }, { t: 'aussi' }]),
@@ -255,7 +264,7 @@ const SANS_EFFET = new Set((
   + 'seulement exceptionnellement que qui je j tu il elle ils elles on nous vous le la les l un une des du de d a au aux en y ce cet '
   + 'cette ces c est sera sont seront ai as avoir aura doit va vont vais peut faut pour par avec chez moi toi lui s se qu ne n son sa ses '
   + 'mon ma mes leur petit petite date heure heures jour jours journee horaire horaires change changer changement modifie modifier mets '
-  + 'mettre met soit soient aurais aurait viendrait note noter prevu prevue prevois prends vers environ bien fois toute tout tous etre la lendemain meme aujourd hui seul '
+  + 'emmene emmener mettre met soit soient aurais aurait viendrait note noter prevu prevue prevois prends vers environ bien fois toute tout tous etre la lendemain meme aujourd hui seul '
   + 'deja la-bas salut bonjour dis dit dire faire fais gardes gardee garder jusqu maman papa parents ses grand').split(' '));
 
 const PROCHE = 0.4; // au-delà, les deux prénoms ne se ressemblent plus
@@ -398,6 +407,9 @@ export function decouper(texte: string, enfants: Enfant[]): Jeton[] {
     return true;
   };
 
+  const longue = (texte.match(/\p{L}{2,}/gu) ?? []).length > 12;
+  const memeNom = (mot: string) => enfants.some((e) => memePrenom(mot, e.prenom));
+
   boucle: while (i < plat.length) {
     const c = plat[i] as string;
     if (/[,.;!?]/.test(c)) { jetons.push({ t: 'separateur' }); i++; continue; }
@@ -462,8 +474,12 @@ export function decouper(texte: string, enfants: Enfant[]): Jeton[] {
       i += chiffres.length;
       continue;
     }
-    if (!SANS_EFFET.has(sansAccent(mot))) {
-      const proche = prenomProche(mot, enfants);
+    // « en Belgique », « à Nantes » : un lieu, dans une longue parole.
+    const lieu = longue && /^\p{Lu}/u.test(mot) && /(?:^|[^a-z])(?:a|en|au|aux) $/.test(plat.slice(0, i));
+    if (!lieu && !SANS_EFFET.has(sansAccent(mot))) {
+      // « elle m'a demandé », « de venir » : un verbe, même s'il sonne un peu comme un prénom.
+      const verbe = /(?:^|[^a-z])(?:a|ai|ont|as|avait|est|etait|de|d'|pour|va|vais|faut|se|me) (?:[a-z]+ )?$/.test(plat.slice(0, i)) && /^[a-z]+(?:é|ée|és|ées|er|ir|re|u)$/.test(mot.toLowerCase().replace(/[èêâîôûç]/g, 'e'));
+      const proche = verbe && !memeNom(mot) ? undefined : prenomProche(mot, enfants);
       jetons.push({ t: 'mot', mot, ...(proche && { proche }) });
     }
     i += mot.length;
